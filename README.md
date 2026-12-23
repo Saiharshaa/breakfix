@@ -179,7 +179,7 @@ bin/storm-bugs bugs                                     # plant every bug
 bin/storm-bugs shrink 3 --bug sends_before_disk         # the picture above
 ```
 
-`make web` compiles the simulator to WebAssembly for the page in `web/`. That needs [Emscripten](https://emscripten.org).
+`make web` compiles the simulator to WebAssembly for the page in `web/`, and `make show` puts the page on http://localhost:8123. The first needs [Emscripten](https://emscripten.org).
 
 ## What it doesn't do
 

@@ -39,16 +39,21 @@ bin:
 	mkdir -p bin
 
 # The simulator for the browser. Needs Emscripten: https://emscripten.org
+# It gets a megabyte of stack. Emscripten gives 64 KB unless told otherwise, and running out of that goes unnoticed.
 WEB = bf_bugs bf_plan_of bf_open bf_run_to bf_run_all bf_look bf_search bf_shrink bf_fingerprint
 comma = ,
 empty =
 space = $(empty) $(empty)
 web: src/web.cpp $(HEADERS)
 	em++ -std=c++20 -O2 -DBREAKFIX_BUGS -fno-exceptions -fno-rtti $< -o web/breakfix.js \
-	  -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web,worker,node \
+	  -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web,worker,node -sSTACK_SIZE=1048576 \
 	  -sEXPORTED_FUNCTIONS=$(subst $(space),$(comma),$(addprefix _,$(WEB))) -sEXPORTED_RUNTIME_METHODS=cwrap
+
+# The page on this machine, once web/breakfix.js is there: http://localhost:8123
+show:
+	cd web && python3 -m http.server 8123 --bind 127.0.0.1
 
 clean:
 	rm -rf bin web/breakfix.js
 
-.PHONY: all checks test compare web clean
+.PHONY: all checks test compare web show clean
