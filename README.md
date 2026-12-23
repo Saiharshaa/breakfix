@@ -25,6 +25,9 @@ Afterwards, every client's own record of the day has to match the exchange's, to
 | **292 ns for a message** | With its answers and its journal entry, at the median on one core. No memory is allocated. |
 | **The same on Linux, a Mac and in a browser** | One seed gives the same run on all three, and the same story about it, to the last character. Every push is checked for that. |
 
+For the client's side of the same connection, see [counterparty-lab](https://github.com/Saiharshaa/counterparty-lab).
+It takes a FIX client's safeguards away one at a time and measures what goes wrong.
+
 ## How an order survives
 
 1. **Write it down first.** Whatever arrives goes into a journal, the journal goes to disk, and only then does anyone
