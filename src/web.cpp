@@ -1,4 +1,9 @@
 // The simulator behind the web page, compiled to WebAssembly. The page asks with plain functions and gets JSON back.
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <vector>
+
 #include "shrink.hpp"
 #include "story.hpp"
 

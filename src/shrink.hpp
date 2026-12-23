@@ -1,6 +1,8 @@
 // Takes a storm that broke something and looks for the smallest one that still does.
 // Twelve faults and four clients are hard to think about. One fault and one client usually explain themselves.
 #pragma once
+#include <cstdlib>
+
 #include "sim.hpp"
 
 namespace bf {

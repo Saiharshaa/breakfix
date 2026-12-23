@@ -1,6 +1,7 @@
 // A whole small world in one thread: an exchange, its clients, the network between them, their disks and their clocks.
 // Every bit of chance comes from one seed, so a run that goes wrong can be repeated exactly.
 #pragma once
+#include <cstdlib>
 #include <deque>
 #include <memory>
 #include <queue>
