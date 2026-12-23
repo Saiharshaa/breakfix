@@ -1,5 +1,7 @@
 # breakfix
 
+[![tests](https://github.com/Saiharshaa/breakfix/actions/workflows/ci.yml/badge.svg)](https://github.com/Saiharshaa/breakfix/actions/workflows/ci.yml)
+
 **A small stock exchange that doesn't lose orders, and a simulator that does its worst to make it.**
 
 ![Someone pulls out a trader's cable, then crashes the exchange. Both come back, and everyone's books agree.](docs/demo.gif)
@@ -19,6 +21,7 @@ Afterwards, every client's own record of the day has to match the exchange's, to
 | **25 of 25 planted bugs** | Found by the simulator. The official FIX session tests, which don't cover crashes, find 12. |
 | **60 `kill -9`s in 10 seconds** | The real programs on real sockets. 6,000 orders later, nothing was lost and nothing happened twice. |
 | **292 ns for a message** | With its answers and its journal entry, at the median on one core. No memory is allocated. |
+| **The same on Linux, a Mac and in a browser** | One seed gives the same run on all three, and the same story about it, to the last character. Every push is checked for that. |
 
 ## How an order survives
 
