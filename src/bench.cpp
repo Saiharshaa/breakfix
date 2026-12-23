@@ -80,7 +80,7 @@ void think(std::size_t n) {
   ex->reserve(n);
   Outbox out;
   std::string file;
-  file.reserve(n * 300);
+  prepare(file, n * 300);
   auto feed = [&](Event::Kind k, int conn, string_view data) {
     Event e{k, conn, {0, wall}, data};
     journal::add(file, e, 0);
@@ -89,7 +89,7 @@ void think(std::size_t n) {
   for (int who : {0, 1}) feed(Event::connect, who, {}), feed(Event::bytes, who, hello(who, wall));
   out.bytes.reserve(1 << 20), out.items.reserve(4096);
   std::vector<i64> times;
-  times.reserve(n);
+  prepare(times, n);
   u64 before = allocations;
   i64 start = ns();
   for (std::size_t i = 0; i < n; ++i) {
@@ -112,6 +112,54 @@ void think(std::size_t n) {
   std::printf("2. Coming back: %llu events (%.0f MB) read again in %.0f ms, %.2f million a second. Same state: %s\n\n", (unsigned long long)events, double(file.size()) / 1e6, double(total) / 1e6, double(events) * 1e3 / double(total), again->digest() == ex->digest() ? "yes" : "NO");
 }
 
+sockaddr_in here(int port) {
+  sockaddr_in a{};
+  a.sin_family = AF_INET, a.sin_port = htons(std::uint16_t(port)), a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  return a;
+}
+
+int dial(int port) {
+  int fd = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
+  sockaddr_in a = here(port);
+  if (connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) die("connect");
+  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
+  return fd;
+}
+
+// The same trip to a program that sends everything straight back. Whatever this takes isn't the exchange's doing.
+void echo(int rounds, int port) {
+  int door = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
+  sockaddr_in a = here(port);
+  setsockopt(door, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+  if (bind(door, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(door, 1) != 0) die("listen");
+  std::thread server([&] {
+    int fd = accept(door, nullptr, nullptr);
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
+    char buf[4096];
+    for (ssize_t n; (n = recv(fd, buf, sizeof buf, 0)) > 0;)
+      if (send(fd, buf, std::size_t(n), 0) != n) break;
+    close(fd);
+  });
+  int fd = dial(port);
+  std::vector<i64> times;
+  std::string m(170, 'x');  // about the size of an order
+  for (int i = 0; i < rounds; ++i) {
+    char buf[4096];
+    i64 t = ns();
+    if (send(fd, m.data(), m.size(), 0) != ssize_t(m.size())) die("send");
+    for (std::size_t got = 0; got < m.size();) {
+      ssize_t n = recv(fd, buf, sizeof buf, 0);
+      if (n <= 0) die("recv");
+      got += std::size_t(n);
+    }
+    times.push_back(ns() - t);
+  }
+  print("only an echo, no exchange", times);
+  close(fd);
+  server.join();
+  close(door);
+}
+
 // A client that sends one order, waits for the answer, and only then sends the next.
 void wait_for_answers(const std::string& path, bool careful, int rounds, int port) {
   unlink(path.c_str());
@@ -124,11 +172,7 @@ void wait_for_answers(const std::string& path, bool careful, int rounds, int por
     while (!stop) host.turn(20 * MS);
   });
   while (!open) std::this_thread::yield();
-  int fd = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
-  sockaddr_in a{};
-  a.sin_family = AF_INET, a.sin_port = htons(std::uint16_t(port)), a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  if (connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) die("connect");
-  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
+  int fd = dial(port);
   Stream in;
   auto ask = [&](string_view m) {
     if (send(fd, m.data(), m.size(), 0) != ssize_t(m.size())) die("send");
@@ -162,6 +206,7 @@ int main(int argc, char** argv) {
   std::string folder = argc > 1 ? argv[1] : ".";
   think(500'000);
   std::printf("3. Waiting: one order at a time over a real socket\n");
-  wait_for_answers(folder + "/bench.log", false, 20'000, 19'881);
+  echo(10'000, 19'880);
+  wait_for_answers(folder + "/bench.log", false, 10'000, 19'881);
   wait_for_answers(folder + "/bench.log", true, 500, 19'882);
 }

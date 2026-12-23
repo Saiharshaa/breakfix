@@ -14,8 +14,9 @@ using namespace bf;
 
 namespace {
 
-const char* USAGE = R"(breakfix serve --members FILE [--journal exchange.log] [--port 9880] [--address 127.0.0.1]
-    Run the exchange. FILE has a name and a password on each line.
+const char* USAGE = R"(breakfix serve --members FILE [--journal exchange.log] [--port 9880] [--address 127.0.0.1] [--room ORDERS]
+    Run the exchange. FILE has a name and a password on each line. --room sets memory aside for this many orders
+    before it opens, so that none of them has to wait for any.
 breakfix trade NAME [--journal NAME.log] [--port 9880] [--host 127.0.0.1] [--auto ORDERS]
     Trade by hand, or let it send this many random orders. The password comes from BREAKFIX_PASSWORD.
 breakfix check --members FILE exchange.log NAME.log...
@@ -75,6 +76,7 @@ int serve(const Args& a) {
   auto start = read_clocks();
   Host<Exchange> host(ex, a.get("journal", "exchange.log"), a.get("sync", "yes") == "yes");
   if (host.replayed) std::fprintf(stderr, "Read %llu events in %.1f ms: %zu orders, %llu trades.\n", (unsigned long long)host.replayed, double(read_clocks().mono - start.mono) / MS, ex.orders.size() - 1, (unsigned long long)ex.trades);
+  if (i64 room = a.num("room", 0)) ex.reserve(ex.orders.size() + std::size_t(room));
   host.listen(a.get("address", "127.0.0.1"), int(a.num("port", 9880)));
   std::fprintf(stderr, "The exchange is open on port %lld.\n", (long long)a.num("port", 9880));
   while (!stop) host.turn(SEC);

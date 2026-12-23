@@ -107,10 +107,10 @@ class Exchange {
     return h;
   }
 
-  void reserve(std::size_t n) {  // so that nothing has to be allocated while the market is open
-    orders.reserve(n + 1);
+  void reserve(std::size_t n) {  // for n orders, so that nothing has to be allocated while the market is open
+    prepare(orders, n + 1);
     while (slots.size() < 2 * n + 2) slots.resize(slots.size() * 2);
-    for (auto& s : sessions) s.reserve(4 * n);
+    for (auto& s : sessions) s.reserve(2 * n);
   }
 
  private:

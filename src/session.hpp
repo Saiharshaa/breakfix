@@ -35,6 +35,13 @@ struct Outbox {
   }
 };
 
+// Sets memory aside and touches all of it, so that nobody's order has to wait while the system looks for a free page.
+template <class V>
+void prepare(V& v, std::size_t n) {
+  std::size_t had = v.size();
+  if (n > had) v.resize(n), v.resize(had);
+}
+
 // Mixes a value into a running 64-bit hash. The same on every machine, unlike std::hash.
 inline u64 mix(u64 h, u64 v) {
   h = (h ^ v) * 0x9E37'79B9'7F4A'7C15;
@@ -228,8 +235,8 @@ class Session {
     return mix(h, store);
   }
   void reserve(std::size_t messages) {
-    kept.reserve(messages);
-    store.reserve(messages * 200);
+    prepare(kept, messages);
+    prepare(store, messages * 200);
   }
 
  private:
