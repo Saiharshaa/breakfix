@@ -273,7 +273,7 @@ TEST("the same seed always gives the same storm") {
   }
 }
 TEST("storms that once broke something, in the exchange or in the simulator itself") {
-  for (u64 seed : {24, 25, 67, 167, 364, 433, 483, 12'912, 325'731, 359'641}) {
+  for (u64 seed : {24, 25, 67, 167, 364, 433, 483, 12'912, 325'731, 359'641, 3'955'925}) {
     World w(Plan::from(seed));
     CHECK(w.run());
   }
@@ -320,6 +320,14 @@ TEST("found by storm 433: a message that isn't next is never refused, because it
   for (auto& i : out.items)
     if (!i.close) CHECK(parse(out.data(i), m) && m.type == "5");  // goodbye because of the clock, but no Reject
   CHECK(s.next_in == 1);
+}
+
+TEST("found by storm 3,955,925: a complaint about numbers only counts on the connection in use") {
+  Writer w;
+  std::string text(w.start("5", 8, "BFX", "T1", NOON).put(tag::Text, "MsgSeqNum too low, expecting 11 but received 7").finish());
+  Msg bye = read_msg(text);  // a Msg points into the text it was read from
+  CHECK(Police().hear(bye, true) != nullptr);   // on the client's own connection, somebody has lost count
+  CHECK(Police().hear(bye, false) == nullptr);  // on one it left long ago, an old message arrived late
 }
 
 int main() { return run_tests(); }

@@ -194,6 +194,7 @@ class World {
   explicit World(Plan p) : plan(std::move(p)), net{mix(2, plan.seed)}, work{mix(3, plan.seed)}, luck{mix(4, plan.seed)} {
     nodes.resize(std::size_t(plan.clients) + 1);
     police.resize(nodes.size() * 2);
+    newest.assign(nodes.size(), -1);
     for (int n = 0; n <= plan.clients; ++n) boot(n);
     for (int n = 1; n <= plan.clients; ++n) push(net.between(1, 500) * MS, work_due, n);
     for (std::size_t i = 0; i < plan.faults.size(); ++i) push(plan.faults[i].at, trouble_due, int(i));
@@ -367,6 +368,7 @@ class World {
   std::vector<Node> nodes;
   std::deque<Wire> wires;
   std::vector<Police> police;
+  std::vector<int> newest;  // the connection that each client opened last
   std::priority_queue<Due, std::vector<Due>, std::greater<>> agenda;
   u64 order = 0, steps = 0, most = ~u64(0);
   bool draining = false, calmed = false, over = false;
@@ -576,7 +578,7 @@ class World {
       Msg m;
       if (next_frame(bytes).what != Frame::ok || !parse(bytes, m)) return fail("a message was sent that can't be read");
       if (m.yes(tag::PossDupFlag)) ++stats.resent;
-      if (const char* why = police[std::size_t(w.client * 2 + dir)].hear(m)) fail(why);
+      if (const char* why = police[std::size_t(w.client * 2 + dir)].hear(m, w.id == newest[std::size_t(w.client)])) fail(why);
       if (notes) {
         note = int(notes->size());
         notes->push_back({Note::message, Note::flying, n, n == 0 ? w.client : 0, now, now + plan.distance, std::string(bytes)});
@@ -646,7 +648,7 @@ class World {
     Wire& w = wires.emplace_back();
     w.id = int(wires.size()) - 1;
     w.client = n;
-    if (n > 0) nodes[std::size_t(n)].wire = w.id;
+    if (n > 0) nodes[std::size_t(n)].wire = newest[std::size_t(n)] = w.id;
     return w;
   }
 
