@@ -17,7 +17,7 @@ Afterwards, every client's own record of the day has to match the exchange's, to
 |---|---|
 | **40,000 random storms** | 11.8 million orders, 272,000 disasters, 24,900 recoveries from a journal. Everyone's books agreed. It takes 11 seconds on a laptop. |
 | **25 of 25 planted bugs** | Found by the simulator. The official FIX session tests, which don't cover crashes, find 12. |
-| **55 `kill -9`s in 10 seconds** | The real programs on real sockets: 6,000 orders, nothing lost and nothing twice. |
+| **55 `kill -9`s in 10 seconds** | The real programs on real sockets. 6,000 orders later, nothing was lost and nothing happened twice. |
 | **292 ns for a message** | With its answers and its journal entry, at the median on one core. No memory is allocated. |
 
 ## How an order survives
@@ -113,7 +113,14 @@ different books:
   at once. When it came again in its proper place, the timestamp was fine, and it was accepted. The client had already
   written it off. Now nothing is judged before its turn.
 
-And one it could not find. Cancels were missing a field that FIX 4.4 requires, and a refused cancel said order `0`
+A third one took a server and some patience:
+
+- **The simulator broke its own promise** (storms 325,731 and 359,641, after 325,730 clean ones). The exchange started
+  with a damaged journal and didn't notice. It couldn't have: damage in the very last save looks exactly like a crash in
+  the middle of it, so the simulator is supposed to leave that part of the disk alone. After a crash it had lost track of
+  where the last save began. These storms are now repeated with every test.
+
+And one that no storm could find. Cancels were missing a field that FIX 4.4 requires, and a refused cancel said order `0`
 where the standard asks for `NONE`. Both sides were written together, so they agreed with each other. It took reading
 the dictionary field by field. After that, required fields became one of the rules above.
 
