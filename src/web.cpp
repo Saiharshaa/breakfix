@@ -10,6 +10,7 @@ std::unique_ptr<World> world;
 std::vector<Note> notes;
 std::string reply;
 bool ended = false;
+std::size_t more = 0;  // how many messages of an endless run were left out
 
 struct Json {  // just enough to write lists and objects
   std::string& s = reply;
@@ -72,6 +73,7 @@ bool bf_open(const char* text, int bug_number) {
   planted = Bug(bug_number);
   notes.clear();
   ended = false;
+  more = 0;
   world = std::make_unique<World>(std::move(p));
   world->notes = &notes;
   return true;
@@ -87,12 +89,15 @@ void bf_run_to(double ms) {
 void bf_run_all() {
   world->run();
   ended = true;
+  if (!world->endless || notes.size() <= 40) return;
+  more = notes.size() - 40;  // they say the same thing again and again, so the beginning is enough
+  notes.erase(notes.end() - std::ptrdiff_t(more), notes.end());
 }
 
 // How things are now, and everything that was said from this note on.
 const char* bf_look(int from) {
   Json j;
-  j.open('{').key("now").ms(world->now).key("over").yes(ended).key("wrong").text(world->wrong).key("detail").text(world->detail);
+  j.open('{').key("now").ms(more ? notes.back().until : world->now).key("more").num(i64(more)).key("over").yes(ended).key("wrong").text(world->wrong).key("detail").text(world->detail);
   j.key("settled").yes(world->settled()).key("notes").open('[');
   for (std::size_t i = std::size_t(std::max(0, from)); i < notes.size(); ++i) {
     const Note& n = notes[i];

@@ -74,8 +74,10 @@ void tell(const Plan& p, int client, std::size_t last) {
     }
     lines.push_back(line);
   }
-  if (lines.size() > last) std::printf("(%zu earlier lines left out, see --last)\n", lines.size() - last);
-  for (std::size_t i = lines.size() > last ? lines.size() - last : 0; i < lines.size(); ++i) std::puts(lines[i].c_str());
+  std::size_t extra = lines.size() > last ? lines.size() - last : 0, first = w.endless ? 0 : extra;  // endless runs repeat themselves
+  if (first) std::printf("(%zu earlier lines left out, see --last)\n", extra);
+  for (std::size_t i = first; i < first + lines.size() - extra; ++i) std::puts(lines[i].c_str());
+  if (extra && w.endless) std::printf("(%zu more like these)\n", extra);
   if (ok) std::printf("\nNothing was lost: %llu orders, %llu trades, %llu messages.\n", (unsigned long long)w.stats.orders, (unsigned long long)w.stats.trades, (unsigned long long)w.stats.messages);
   else std::printf("\nBROKEN: %s%s%s\n", w.wrong.c_str(), w.detail.empty() ? "" : ". ", w.detail.c_str());
 }

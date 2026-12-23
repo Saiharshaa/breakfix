@@ -557,4 +557,8 @@ TEST("1B     if the answer isn't a Logon, or never comes, the caller hangs up") 
   }
 }
 
+#ifdef BREAKFIX_BUGS
+int main() { return plant_bugs(); }
+#else
 int main() { return run_tests(); }
+#endif

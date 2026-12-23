@@ -30,7 +30,13 @@ inline const char* current = "";
   } while (0)
 
 inline int run_tests() {
-#ifdef BREAKFIX_BUGS  // plants one bug after the other, and counts how many of them these tests would have noticed
+  for (auto& t : all_tests()) current = t.name, t.run();
+  std::printf("%zu tests, %d failed\n", all_tests().size(), failures);
+  return failures ? 1 : 0;
+}
+
+#ifdef BREAKFIX_BUGS
+inline int plant_bugs() {  // one after the other, to count how many of them these tests would have noticed
   int caught = 0;
   quiet = true;
   for (int i = 1; i < int(bf::Bug::COUNT); ++i) {
@@ -39,9 +45,7 @@ inline int run_tests() {
     std::printf("%-23s %s\n", bf::BUGS[i].name, failures ? "caught" : "-");
     caught += failures > 0;
   }
-  return std::printf("%d of %d caught by %zu tests\n", caught, int(bf::Bug::COUNT) - 1, all_tests().size()), 0;
-#endif
-  for (auto& t : all_tests()) current = t.name, t.run();
-  std::printf("%zu tests, %d failed\n", all_tests().size(), failures);
-  return failures ? 1 : 0;
+  std::printf("%d of %d caught by %zu tests\n", caught, int(bf::Bug::COUNT) - 1, all_tests().size());
+  return 0;
 }
+#endif

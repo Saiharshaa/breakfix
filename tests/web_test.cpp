@@ -53,6 +53,17 @@ TEST("a planted bug is found, made small, and replayed; without the bug the same
   bf_run_all();
   CHECK(has(bf_look(0), "\"wrong\":\"\""));
 }
+TEST("a run in which they never stop is cut short") {
+  const int bug_number = int(Bug::drops_resent);
+  CHECK(has(bf_search(1, 10, bug_number), "busy for ever"));
+  CHECK(bf_open(Plan::from(1).text().c_str(), bug_number));
+  bf_run_all();
+  std::string a = bf_look(0);
+  CHECK(has(a.c_str(), "busy for ever") && !has(a.c_str(), "\"more\":0") && a.size() < 40'000);
+  CHECK(bf_open(Plan::from(1).text().c_str(), 0));
+  bf_run_all();
+  CHECK(has(bf_look(0), "\"more\":0") && has(bf_look(0), "\"wrong\":\"\""));
+}
 TEST("nonsense is refused") {
   CHECK(!bf_open("hello", 0) && !bf_open(QUIET.c_str(), 99) && !bf_open("", 0));
   CHECK(has(bf_bugs(), "sends_before_disk") && has(bf_plan_of(3), "\"faults\":["));

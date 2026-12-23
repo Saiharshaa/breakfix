@@ -188,6 +188,7 @@ class World {
   std::string wrong, detail;  // the first rule that was broken, or empty
   i64 now = 0;
   std::vector<Note>* notes = nullptr;
+  bool endless = false;  // the messages never stopped
 
   explicit World(Plan p) : plan(std::move(p)), net{mix(2, plan.seed)}, work{mix(3, plan.seed)}, luck{mix(4, plan.seed)} {
     nodes.resize(std::size_t(plan.clients) + 1);
@@ -200,6 +201,7 @@ class World {
 
   // Runs the storm, lets things settle, then checks every rule. True if nothing was broken.
   bool run() {
+    most = steps + 50'000 + 2'000 * u64(plan.storm / SEC);  // a healthy run needs less than half of this
     advance(plan.storm);
     calm();
     i64 limit = plan.storm + 14 * plan.beat + 120 * SEC;
@@ -360,7 +362,7 @@ class World {
   std::deque<Wire> wires;
   std::vector<Police> police;
   std::priority_queue<Due, std::vector<Due>, std::greater<>> agenda;
-  u64 order = 0, steps = 0;
+  u64 order = 0, steps = 0, most = ~u64(0);
   bool draining = false, calmed = false, over = false;
 
   void push(i64 at, What what, int a, u32 b = 0) { agenda.push({at, order++, what, a, b}); }
@@ -370,7 +372,7 @@ class World {
     Due d = agenda.top();
     agenda.pop();
     now = d.at;
-    if (++steps > 400'000) fail("the two sides kept each other busy for ever");
+    if (++steps > most) endless = true, fail("the two sides kept each other busy for ever");
     Node& x = nodes[d.what == arrival || d.what == trouble_due ? 0 : std::size_t(d.a)];
     switch (d.what) {
       case arrival: arrive(d.a, int(d.b)); break;
