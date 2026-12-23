@@ -40,7 +40,7 @@ bin:
 
 # The simulator for the browser. Needs Emscripten: https://emscripten.org
 # It gets a megabyte of stack. Emscripten gives 64 KB unless told otherwise, and running out of that goes unnoticed.
-WEB = bf_bugs bf_plan_of bf_open bf_run_to bf_run_all bf_look bf_search bf_shrink bf_fingerprint
+WEB = bf_bugs bf_plan_of bf_open bf_run_to bf_run_all bf_look bf_search bf_shrink bf_fingerprint bf_answers
 comma = ,
 empty =
 space = $(empty) $(empty)

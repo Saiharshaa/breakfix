@@ -120,6 +120,13 @@ A third one took a server and some patience:
   the middle of it, so the simulator is supposed to leave that part of the disk alone. After a crash it had lost track of
   where the last save began. These storms are now repeated with every test.
 
+A fourth only showed up in a browser:
+
+- **Five looked smaller than four.** To compare two storms, the shrinker multiplied the number of faults by a billion. A
+  browser counts sizes in 32 bits, where five billion doesn't fit. So there, a storm with five faults seemed smaller than
+  one with four, and nothing was ever left out. The test had only asked that a storm didn't get bigger. Now one number
+  sums up everything the page can be told, and Linux, a Mac and the browser have to agree on it with every push.
+
 And one that no storm could find. Cancels were missing a field that FIX 4.4 requires, and a refused cancel said order `0`
 where the standard asks for `NONE`. Both sides were written together, so they agreed with each other. It took reading
 the dictionary field by field. After that, required fields became one of the rules above.
@@ -205,6 +212,7 @@ share a misunderstanding of FIX. A test against another engine would show that.
 | `src/bugs.hpp` | The 25 planted bugs |
 | `tests/` | The official session cases, the parts, hostile input, and `kill -9` |
 | `web/` | The page |
+| `.github/workflows/ci.yml` | What GitHub runs on every push: all tests on Linux and on a Mac, and the browser build |
 
 ## Sources
 

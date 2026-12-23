@@ -69,4 +69,8 @@ TEST("nonsense is refused") {
   CHECK(has(bf_bugs(), "sends_before_disk") && has(bf_plan_of(3), "\"faults\":["));
 }
 
-int main() { return run_tests(); }
+// "web_test answers 100" prints the number that the WebAssembly build has to print as well: see bf_answers.
+int main(int argc, char** argv) {
+  if (argc > 2 && std::string(argv[1]) == "answers") return std::printf("answers %s\n", bf_answers(std::atoi(argv[2]))), 0;
+  return run_tests();
+}

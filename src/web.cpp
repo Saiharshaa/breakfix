@@ -54,6 +54,42 @@ void finish_if_over() {
   if (!ended && (!world->wrong.empty() || world->stopped())) ended = true;
 }
 
+struct Found {
+  u64 seed;  // the storm that broke, if one did
+  int ran;
+  std::string wrong;
+};
+Found search(u64 seed, int storms, Bug bug) {
+  planted = bug;
+  Found f{seed, 0, ""};
+  for (; f.ran < storms && f.wrong.empty(); ++f.ran, ++seed) {
+    World w(Plan::from(seed));
+    if (!w.run()) f.wrong = w.wrong, f.seed = seed;
+  }
+  if (f.wrong.empty()) f.seed = seed;
+  return f;
+}
+const char* found_json(const Found& f) {
+  Json j;
+  j.open('{').key("ran").num(f.ran).key("seed").num(i64(f.seed)).key("wrong").text(f.wrong);
+  return j.close('}'), reply.c_str();
+}
+
+Shrinker shrink(const Plan& before, Bug bug) {
+  planted = bug;
+  Shrinker s(before);
+  while (!s.wrong.empty() && s.round()) {}
+  return s;
+}
+const char* shrunk_json(const Plan& before, const Shrinker& s) {
+  Json j;
+  j.open('{').key("tries").num(s.tries).key("wrong").text(s.wrong).key("before");
+  plan_json(j, before);
+  j.key("after");
+  plan_json(j, s.best);
+  return j.close('}'), reply.c_str();
+}
+
 }  // namespace
 
 extern "C" {
@@ -141,19 +177,7 @@ const char* bf_look(int from) {
 }
 
 // Runs up to this many storms with the planted bug, and stops at the first that breaks.
-const char* bf_search(double seed, int storms, int bug_number) {
-  planted = Bug(bug_number);
-  u64 s = u64(seed);
-  std::string wrong;
-  int ran = 0;
-  for (; ran < storms && wrong.empty(); ++ran, ++s) {
-    World w(Plan::from(s));
-    if (!w.run()) wrong = w.wrong;
-  }
-  Json j;
-  j.open('{').key("ran").num(ran).key("seed").num(i64(s) - (wrong.empty() ? 0 : 1)).key("wrong").text(wrong);
-  return j.close('}'), reply.c_str();
-}
+const char* bf_search(double seed, int storms, int bug_number) { return found_json(search(u64(seed), storms, Bug(bug_number))); }
 
 // The same number that "storm run" prints. It has to be the same in a browser, on a Mac and on Linux.
 const char* bf_fingerprint(int storms) {
@@ -171,16 +195,37 @@ const char* bf_fingerprint(int storms) {
 
 // The smallest version of this storm that still breaks with the planted bug.
 const char* bf_shrink(double seed, int bug_number) {
-  planted = Bug(bug_number);
   Plan before = Plan::from(u64(seed));
-  Shrinker s(before);
-  while (!s.wrong.empty() && s.round()) {}
-  Json j;
-  j.open('{').key("tries").num(s.tries).key("wrong").text(s.wrong).key("before");
-  plan_json(j, before);
-  j.key("after");
-  plan_json(j, s.best);
-  return j.close('}'), reply.c_str();
+  return shrunk_json(before, shrink(before, Bug(bug_number)));
+}
+
+// One number for everything the page can ask: the plans and whole stories of these storms, and for every planted bug
+// what a search finds, how small it gets, and its story. The fingerprint says that the same messages were sent. This says
+// that the page is told the same about them, and it has to be the same in a browser, on a Mac and on Linux too.
+const char* bf_answers(int storms) {
+  u64 h = mix(0, string_view(bf_bugs()));
+  for (int i = 1; i <= storms; ++i) {
+    h = mix(h, string_view(bf_plan_of(i)));
+    bf_open(Plan::from(u64(i)).text().c_str(), 0);
+    bf_run_to(3000.5);
+    h = mix(h, string_view(bf_look(0)));
+    bf_run_all();
+    h = mix(h, string_view(bf_look(10)));
+  }
+  for (int b = 1; b < int(Bug::COUNT); ++b) {
+    Found f = search(1, 2000, Bug(b));
+    h = mix(h, string_view(found_json(f)));
+    Plan before = Plan::from(f.seed);
+    Shrinker s = shrink(before, Bug(b));
+    h = mix(h, string_view(shrunk_json(before, s)));
+    bf_open(s.best.text().c_str(), b);
+    bf_run_all();
+    h = mix(h, string_view(bf_look(0)));
+  }
+  planted = Bug::none;
+  char hex[17];
+  std::snprintf(hex, sizeof hex, "%016llx", (unsigned long long)h);
+  return reply = hex, reply.c_str();
 }
 
 }  // extern "C"

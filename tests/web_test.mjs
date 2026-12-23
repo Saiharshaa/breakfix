@@ -1,4 +1,5 @@
-// Runs the WebAssembly build in node: a quiet world, a planted bug, and the fingerprint.
+// Runs the WebAssembly build in node: a quiet world, a planted bug, and the two numbers that have to be the same everywhere.
+//   node tests/web_test.mjs [storms for the fingerprint] [storms for the answers] [file to write both to]
 import breakfix from "../web/breakfix.js";
 import { writeFileSync } from "node:fs";
 
@@ -24,11 +25,16 @@ let start = performance.now();
 const found = JSON.parse(search(1, 2000, bug));
 check(found.wrong !== "", `a planted bug is found in storm ${found.seed}: ${found.wrong}`);
 const small = JSON.parse(shrink(found.seed, bug));
-check(small.after.faults.length <= small.before.faults.length, `and made small: ${small.before.faults.length} faults before, ${small.after.faults.length} after, ${Math.round(performance.now() - start)} ms`);
+const [was, is] = [small.before.faults.length, small.after.faults.length];
+check(is === 1 || is < was, `and made small: ${was} faults before, ${is} after, ${Math.round(performance.now() - start)} ms`);
 
 start = performance.now();
 const storms = Number(process.argv[2] ?? 6000);
 const print = call("bf_fingerprint", "string", "number")(storms);
 console.log(`fingerprint ${print}`);
 console.log(`${storms} storms in ${((performance.now() - start) / 1000).toFixed(1)} s`);
-if (process.argv[3]) writeFileSync(process.argv[3], `fingerprint ${print}\n`);
+start = performance.now();
+const answers = call("bf_answers", "string", "number")(Number(process.argv[3] ?? 100));
+console.log(`answers ${answers}`);
+console.log(`in ${((performance.now() - start) / 1000).toFixed(1)} s`);
+if (process.argv[4]) writeFileSync(process.argv[4], `fingerprint ${print}\nanswers ${answers}\n`);

@@ -10,6 +10,10 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # so that a failure in front of a pipe counts
+
 jobs:
   test:
     strategy:
@@ -22,7 +26,9 @@ jobs:
       - uses: actions/checkout@v7
       - run: make -j4 all checks
       - run: make test
-      - run: ./bin/storm run --runs 6000 | grep fingerprint | tee fingerprint.txt
+      - run: |
+          ./bin/storm run --runs 6000 | grep fingerprint | tee fingerprint.txt
+          ./bin/web_test answers 100 | tee -a fingerprint.txt
       - uses: actions/upload-artifact@v7
         with:
           name: fingerprint-${{ matrix.os }}
@@ -35,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker run --rm -v "$PWD:/src" emscripten/emsdk:7.0.5 make web
-      - run: node tests/web_test.mjs 6000 fingerprint.txt
+      - run: node tests/web_test.mjs 6000 100 fingerprint.txt
       - uses: actions/upload-artifact@v7
         with:
           name: fingerprint-web
@@ -45,7 +51,7 @@ jobs:
           name: page
           path: web/
 
-  # One seed has to give the same run on Linux, on a Mac and in a browser.
+  # One seed has to give the same run on Linux, on a Mac and in a browser, and the page has to be told the same about it.
   same-everywhere:
     needs: [test, web]
     runs-on: ubuntu-latest
@@ -55,4 +61,4 @@ jobs:
           pattern: fingerprint-*
       - run: |
           tail -n +1 fingerprint-*/fingerprint.txt
-          test "$(cat fingerprint-*/fingerprint.txt | sort -u | wc -l)" -eq 1
+          test "$(cat fingerprint-*/fingerprint.txt | sort -u | wc -l)" -eq 2

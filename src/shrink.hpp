@@ -64,7 +64,8 @@ class Shrinker {
     if (++tries > limit) return false;
     World w(p);
     if (w.run()) return false;
-    u64 s = p.faults.size() * 1'000'000'000 + u64(p.clients) * 100'000'000 + w.stats.messages * 1000 + u64(p.storm / SEC);
+    // u64 before multiplying: a browser counts sizes in 32 bits, where five faults times a billion wraps round to less than four
+    u64 s = u64(p.faults.size()) * 1'000'000'000 + u64(p.clients) * 100'000'000 + w.stats.messages * 1000 + u64(p.storm / SEC);
     if (s >= size) return false;
     size = s;
     best = p;
