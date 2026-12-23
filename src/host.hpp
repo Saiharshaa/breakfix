@@ -191,7 +191,7 @@ class Host {
  private:
   using u16 = std::uint16_t;
   static constexpr std::size_t MOST_WAITING = 16 << 20;  // a client that doesn't read can't fill our memory
-  static constexpr std::size_t MOST_SOCKETS = 256;
+  static constexpr std::size_t MOST_SOCKETS = 200;  // a program on a Mac may only have 256 files open
 
   struct Sock {
     int fd, conn;

@@ -68,7 +68,7 @@ TEST("times survive a round trip, also around leap days and midnight") {
   put_time(b, 1'709'164'800 * SEC);
   CHECK(string_view(b, STAMP) == "20240229-00:00:00.000");
   i64 v;
-  for (const char* bad : {"", "20240229", "20241329-00:00:00", "20240229-24:00:00", "20240229 00:00:00", "2024022x-00:00:00", "20240229-00:00:00.12"}) CHECK(!read_time(bad, v));
+  for (const char* bad : {"", "20240229", "99991231-23:59:59", "20241329-00:00:00", "20240229-24:00:00", "20240229 00:00:00", "2024022x-00:00:00", "20240229-00:00:00.12"}) CHECK(!read_time(bad, v));
 }
 TEST("a message can arrive in any pieces, and several can arrive at once") {
   std::string all = beat(1) + beat(2, "8=FI") + beat(3);
@@ -200,7 +200,7 @@ TEST("the fast book and the slow one make the same trades, 200,000 orders long")
       bool cancel = i > 10 && r.one_in(3);
       w.start(cancel ? "F" : "D", seq++, "T1", "BFX", NOON).put(tag::ClOrdID, std::to_string(round * 5000 + i)).put(tag::Symbol, SHARES[r.below(3)]);
       w.put(tag::Side, r.one_in(2) ? '1' : '2').time(tag::TransactTime, NOON);
-      if (cancel) w.put(tag::OrigClOrdID, std::to_string(round * 5000 + i - r.between(1, 9)));
+      if (cancel) w.put(tag::OrigClOrdID, std::to_string(round * 5000 + i - r.between(1, 9))).put(tag::OrderQty, 1);
       else {
         w.put(tag::OrderQty, r.between(1, 500)).put(tag::OrdType, r.one_in(9) ? '1' : '2').price(tag::Price, (1000 + r.between(-150, 150)) * Book::TICK);
         if (r.one_in(9)) w.put(tag::TimeInForce, '3');
@@ -209,10 +209,59 @@ TEST("the fast book and the slow one make the same trades, 200,000 orders long")
     }
     // Start each round with an empty book, or the slow engine would take all day.
     for (u32 id = 1; id < ex.orders.size(); ++id)
-      if (ex.orders[id].left) feed(w.start("F", seq++, "T1", "BFX", NOON).put(tag::ClOrdID, "c" + std::to_string(id)).put(tag::OrigClOrdID, ex.orders[id].clid()).put(tag::Symbol, "NOVA").put(tag::Side, '1').time(tag::TransactTime, NOON).finish());
+      if (ex.orders[id].left) feed(w.start("F", seq++, "T1", "BFX", NOON).put(tag::ClOrdID, "c" + std::to_string(id)).put(tag::OrigClOrdID, ex.orders[id].clid()).put(tag::Symbol, "NOVA").put(tag::Side, '1').time(tag::TransactTime, NOON).put(tag::OrderQty, ex.orders[id].qty).finish());
   }
   CHECK(ex.orders.size() > 100'000 && tape.trades.size() > 50'000 && ex.sessions[0].next_in == seq);
   CHECK(match_slowly(ex.orders, tape.ops) == tape.trades);
+}
+
+// ---------- what the exchange answers ----------
+
+struct Desk {  // one member of the exchange, logged on
+  Exchange ex{"BFX", {{"T1", "x"}}};
+  Outbox out;
+  u32 seq = 1;
+  Desk() {
+    ex.apply({Event::connect, 1, {0, NOON}, {}}, out);
+    say("A", "98=0|108=30|554=x|");
+  }
+  std::string say(const char* type, const std::string& fields) {  // returns everything the exchange says back
+    out.clear();
+    Writer w;
+    ex.apply({Event::bytes, 1, {0, NOON}, w.start(type, seq++, "T1", "BFX", NOON).body(soh(fields)).finish()}, out);
+    std::string all = "|" + out.bytes;
+    std::replace(all.begin(), all.end(), SOH, '|');
+    return all;
+  }
+};
+bool all_in(const std::string& text, std::initializer_list<const char*> parts) {
+  return std::all_of(parts.begin(), parts.end(), [&](const char* p) { return text.find(p) != std::string::npos; });
+}
+const std::string LONG(200, 'x'), ORDER = "54=1|60=20270104-17:00:00|38=10|40=2|44=20.00|", CANCEL = "54=1|60=20270104-17:00:00|38=10|";
+
+TEST("an unknown share comes back under the name the client used") {
+  CHECK(all_in(Desk().say("D", "11=1|55=GOLD|" + ORDER), {"|35=8|", "|39=8|", "|55=GOLD|", "|103=1|"}));
+}
+TEST("cancelling an unknown order: OrderID is NONE") {
+  CHECK(all_in(Desk().say("F", "41=nope|11=c1|55=NOVA|" + CANCEL), {"|35=9|", "|37=NONE|", "|39=8|", "|41=nope|", "|102=1|", "|434=1|"}));
+}
+TEST("an order sent twice is refused, and doesn't trade twice") {
+  Desk d;
+  d.say("D", "11=1|55=NOVA|" + ORDER);
+  CHECK(all_in(d.say("D", "11=1|55=NOVA|" + ORDER), {"|35=8|", "|39=8|", "|103=6|"}));
+  CHECK(d.say("D", "97=Y|11=1|55=NOVA|" + ORDER) == "|");  // (19) PossResend: they weren't sure we had it, and we do
+  CHECK(d.ex.orders.size() == 2);
+}
+TEST("a cancel needs a quantity in FIX 4.4") {
+  CHECK(all_in(Desk().say("F", "41=1|11=c1|55=NOVA|54=1|60=20270104-17:00:00|"), {"|35=3|", "|371=38|", "|373=1|"}));
+}
+TEST("values that are too long are refused, never cut short") {
+  CHECK(all_in(Desk().say("D", "11=" + LONG + "|55=NOVA|" + ORDER), {"|35=3|", "|371=11|", "|373=5|"}));
+  CHECK(all_in(Desk().say("D", "11=1|55=" + LONG + "|" + ORDER), {"|35=3|", "|371=55|", "|373=5|"}));
+  CHECK(all_in(Desk().say("F", "41=" + LONG + "|11=c1|55=NOVA|" + CANCEL), {"|35=3|", "|371=41|", "|373=5|"}));
+  CHECK(all_in(Desk().say("F", "41=1|11=" + LONG + "|55=NOVA|" + CANCEL), {"|35=3|", "|371=11|", "|373=5|"}));
+  CHECK(all_in(Desk().say("1", "112=" + LONG + "|"), {"|35=3|", "|371=112|", "|373=5|"}));
+  CHECK(all_in(Desk().say(LONG.c_str(), "58=hello|"), {"|35=3|", "|372=xxxxxxxx|", "|373=11|"}));
 }
 
 // ---------- the simulator ----------

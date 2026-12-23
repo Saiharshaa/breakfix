@@ -133,7 +133,7 @@ class Session {
   // If nobody is connected it still gets its number, and goes out when they come back and see the gap (16).
   u32 send(char type, string_view fields, Time t, Outbox& out) {
     u32 seq = next_out++;
-    kept.push_back({seq, u32(store.size()), u32(fields.size()), type, t.wall});
+    kept.push_back({store.size(), t.wall, seq, u32(fields.size()), type});
     store.append(fields);
     if (state == up) transmit(kept.back(), false, t, out);
     return seq;
@@ -164,8 +164,7 @@ class Session {
       if (m.seq < next_in && !dup) return too_low(m, t, out);
       state = up;
       greet(m, t, out);
-      for (auto& k : kept)  // what we wrote while we were waiting for this
-        if (k.seq > logon_seq) transmit(k, false, t, out);
+      for (auto k = kept_from(logon_seq); k != kept.end(); ++k) transmit(*k, false, t, out);  // what we wrote while we waited
       return;
     }
 
@@ -196,8 +195,9 @@ class Session {
         case '0': return;
         case '1':
           if (!m.has(tag::TestReqID)) return reject(m, {1, tag::TestReqID, "Required tag missing"}, t, out);
+          if (m[tag::TestReqID].size() > 100) return reject(m, {5, tag::TestReqID, "TestReqID is longer than 100 characters"}, t, out);
           return admin("0", t, out, [&](Writer& w) { w.put(tag::TestReqID, m[tag::TestReqID]); });  // (4b)
-        case '2': return resend(m, t, out);                                                        // (8)
+        case '2': return resend(m, t, out);                                                         // (8)
         case '4': return gap_fill(m, t, out);
         case '5': return goodbye(t, out);
         case 'A': return reject(m, {99, 0, "Already logged on"}, t, out);
@@ -234,15 +234,20 @@ class Session {
 
  private:
   struct Kept {
-    u32 seq, at, size;
-    char type;
+    u64 at;  // where its fields begin in store
     i64 wall;
+    u32 seq, size;
+    char type;
   };
   std::vector<Kept> kept;
   std::string store;
   i64 sent_at = 0, heard_at = 0, since = 0, asked_at = 0, dead_at = NEVER;
   u32 logon_seq = 0;
   bool probing = false;  // we sent a TestRequest and have heard nothing since
+
+  std::vector<Kept>::const_iterator kept_from(u64 seq) const {  // the first kept message with this number or a higher one
+    return std::lower_bound(kept.begin(), kept.end(), seq, [](const Kept& a, u64 s) { return a.seq < s; });
+  }
 
   void open(int c, State s, Time t) {
     hangup();
@@ -319,7 +324,7 @@ class Session {
     if (to == 0 && bug(Bug::zero_means_none)) return;
     if (to == 0 || to >= next_out) to = next_out - 1;  // 0 means "everything after"
     if (from == 0 || from > to) return;
-    auto k = std::lower_bound(kept.begin(), kept.end(), from, [](const Kept& a, u64 s) { return a.seq < s; });
+    auto k = kept_from(from);
     for (u64 seq = from; seq <= to;) {
       if (k != kept.end() && k->seq == seq) {
         transmit(*k++, true, t, out);
@@ -357,7 +362,7 @@ class Session {
     Writer w;
     w.put(tag::RefSeqNum, m.seq);
     if (v.tag) w.put(tag::RefTagID, v.tag);
-    w.put(tag::RefMsgType, m.type).put(tag::SessionRejectReason, v.reason).put(tag::Text, v.text);
+    w.put(tag::RefMsgType, m.type.substr(0, 8)).put(tag::SessionRejectReason, v.reason).put(tag::Text, v.text);
     if (bug(Bug::reject_is_forgotten)) return admin("3", t, out, [&](Writer& x) { x.body(w.fields()); });
     send('3', w.fields(), t, out);
   }

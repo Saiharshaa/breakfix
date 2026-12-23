@@ -30,17 +30,31 @@ std::string field(Rng& r) {
 }
 
 std::string message(Rng& r, int who, u32 seq, i64 wall) {
-  constexpr const char* types[] = {"D", "D", "D", "D", "F", "F", "0", "1", "2", "2", "3", "4", "4", "5", "A", "8", "j", "E", "ZZ", "AE"};
+  static const std::string odd(200, 'Q');
+  const char* types[] = {"D", "D", "D", "D", "F", "F", "0", "1", "2", "2", "3", "4", "4", "5", "A", "8", "j", "E", "ZZ", "AE"};
   constexpr int tags[] = {7, 11, 16, 34, 36, 38, 40, 41, 43, 44, 45, 52, 54, 55, 59, 60, 97, 98, 108, 112, 122, 123, 141, 554, 999};
   Writer w;
-  const char* type = types[r.below(20)];
+  const char* type = r.one_in(200) ? odd.c_str() : types[r.below(20)];
   if (r.one_in(20)) seq += u32(r.between(-3, 5));
   w.start(type, seq, MEMBERS[std::size_t(who)].name, "BFX", r.one_in(30) ? wall + r.between(-300, 300) * SEC : wall);
   if (r.one_in(12)) w.put(tag::PossDupFlag, 'Y').time(tag::OrigSendingTime, wall - r.between(-5, 50) * SEC);
+  auto say = [&](int t, auto normal) {  // now and then something else than what belongs there
+    if (r.one_in(40)) w.put(t, field(r));
+    else w.put(t, normal);
+  };
   if (*type == 'D' || *type == 'F') {
-    w.put(tag::ClOrdID, r.below(200)).put(tag::Symbol, SHARES[r.below(3)]).put(tag::Side, r.one_in(2) ? '1' : '2').time(tag::TransactTime, wall);
-    if (*type == 'F') w.put(tag::OrigClOrdID, r.below(200));
-    else w.put(tag::OrderQty, r.between(1, 50)).put(tag::OrdType, r.one_in(6) ? '1' : '2').price(tag::Price, r.between(1990, 2010) * Book::TICK);
+    say(tag::ClOrdID, r.below(200));
+    say(tag::Symbol, SHARES[r.below(3)]);
+    say(tag::Side, r.one_in(2) ? '1' : '2');
+    if (r.one_in(40)) w.put(tag::TransactTime, field(r));
+    else w.time(tag::TransactTime, wall);
+    say(tag::OrderQty, r.between(1, 50));
+    if (*type == 'F') say(tag::OrigClOrdID, r.below(200));
+    else {
+      say(tag::OrdType, r.one_in(6) ? '1' : '2');
+      if (r.one_in(40)) w.put(tag::Price, field(r));
+      else w.price(tag::Price, r.between(1990, 2010) * Book::TICK);
+    }
   }
   if (*type == 'A') w.put(tag::EncryptMethod, '0').put(tag::HeartBtInt, 30).put(tag::Password, MEMBERS[std::size_t(who)].password);
   if (*type == '1') w.put(tag::TestReqID, field(r));
@@ -85,7 +99,12 @@ bool attack(u64 seed, u64& messages, u64& orders, u64& trades) {
     ex.apply(e, out);
     for (auto& i : out.items) {
       Msg m;
-      if (!i.close && (next_frame(out.data(i)).what != Frame::ok || !parse(out.data(i), m) || m.bad >= 0)) std::printf("seed %llu: sent a bad message\n", (unsigned long long)seed), std::exit(1);
+      if (!i.close && (next_frame(out.data(i)).what != Frame::ok || !parse(out.data(i), m) || m.bad >= 0 || missing(m))) {
+        std::string s(out.data(i));
+        std::replace(s.begin(), s.end(), SOH, '|');
+        std::printf("seed %llu: the exchange sent a bad message: %s\n", (unsigned long long)seed, s.c_str());
+        std::exit(1);
+      }
       if (i.close)
         for (auto& l : lines)
           if (l.conn == i.conn) l = {};

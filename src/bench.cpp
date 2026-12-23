@@ -60,7 +60,7 @@ struct Traffic {  // two clients that quote around the same price: two thirds or
       std::string id = std::to_string(i);
       w.start(cancel ? "F" : "D", seq[who]++, MEMBERS[std::size_t(who)].name, "BFX", wall).put(tag::ClOrdID, id).put(tag::Symbol, SHARES[r.below(3)]);
       w.put(tag::Side, r.one_in(2) ? '1' : '2').time(tag::TransactTime, wall);
-      if (cancel) w.put(tag::OrigClOrdID, ids[who][ids[who].size() - std::size_t(r.between(1, 20))]);
+      if (cancel) w.put(tag::OrigClOrdID, ids[who][ids[who].size() - std::size_t(r.between(1, 20))]).put(tag::OrderQty, 10);
       else w.put(tag::OrderQty, r.between(1, 20) * 10).put(tag::OrdType, '2').price(tag::Price, (2000 + r.between(-10, 10)) * Book::TICK), ids[who].push_back(id);
       messages.emplace_back(w.finish());
       from.push_back(who);

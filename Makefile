@@ -18,6 +18,11 @@ test: all checks
 	./bin/storm run --runs 20000
 	python3 tests/kill9.py 10
 
+# How many of the planted bugs would the official session tests have found without the simulator?
+compare: bin/storm-bugs bin/session_test-bugs
+	./bin/session_test-bugs
+	./bin/storm-bugs bugs
+
 bin/breakfix: src/main.cpp $(HEADERS) | bin
 	$(CXX) $(FLAGS) $< -o $@
 bin/storm: src/storm.cpp $(HEADERS) | bin
@@ -26,6 +31,8 @@ bin/storm-bugs: src/storm.cpp $(HEADERS) | bin
 	$(CXX) $(FLAGS) -DBREAKFIX_BUGS $< -o $@
 bin/bench: src/bench.cpp $(HEADERS) | bin
 	$(CXX) $(FLAGS) $< -o $@
+bin/session_test-bugs: tests/session_test.cpp $(HEADERS) | bin
+	$(CXX) $(FLAGS) -DBREAKFIX_BUGS $< -o $@
 bin/%: tests/%.cpp $(HEADERS) | bin
 	$(CXX) $(CHECKED) $< -o $@
 bin:
@@ -44,4 +51,4 @@ web: src/web.cpp $(HEADERS)
 clean:
 	rm -rf bin web/breakfix.js
 
-.PHONY: all checks test web clean
+.PHONY: all checks test compare web clean

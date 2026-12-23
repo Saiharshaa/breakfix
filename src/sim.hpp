@@ -236,7 +236,7 @@ class World {
       case Fault::unplug:  // nobody is told: both ends just stop hearing from each other
         tell(n, "the cable is pulled out for " + seconds(f.size));
         x.unplugged = now + f.size;
-        if (w) mute(*w);
+        if (w) lose(*w);
         break;
       case Fault::freeze:
         tell(n, "the network stands still for " + seconds(f.size));
@@ -516,9 +516,9 @@ class World {
     for (auto& w : wires) {
       if (n > 0 ? w.client != n || !w.open[1] : !w.open[0]) continue;
       w.open[n == 0 ? 0 : 1] = false;
-      if (how == 0) mute(w);  // the whole machine lost power, so nobody says goodbye
+      if (how == 0) lose(w);  // the whole machine lost power, so nobody says goodbye
       else {
-        if (how == 1) w.way[0].clear(), w.way[1].clear();
+        if (how == 1) empty(w);
         post(w, n == 0 ? 1 : 0, {Event::disconnect, {}});
       }
     }
@@ -541,13 +541,15 @@ class World {
     Chunk c = std::move(w.way[dir].front());
     w.way[dir].pop_front();
     int n = dir == 0 ? 0 : w.client;
-    if (n < 0 || !w.open[dir] || !nodes[std::size_t(n)].on) return;
-    Node& x = nodes[std::size_t(n)];
+    bool heard = n >= 0 && w.open[dir] && nodes[std::size_t(n)].on;
     if (c.note >= 0 && notes) {
       Note& note = (*notes)[std::size_t(c.note)];
       note.until = now;
-      if (note.fate == Note::flying) note.fate = Note::arrived;
+      if (!heard) note.fate = Note::lost;
+      else if (note.fate == Note::flying) note.fate = Note::arrived;
     }
+    if (!heard) return;
+    Node& x = nodes[std::size_t(n)];
     if (c.kind == Event::connect && dir == 1) w.answered = true;
     if (c.kind == Event::disconnect) {
       w.open[dir] = false;
@@ -596,19 +598,19 @@ class World {
     int mine = n == 0 ? 0 : 1;
     if (!w.open[mine]) return;
     w.open[mine] = false;
+    if (notes) notes->push_back({Note::state, Note::arrived, n, w.client, now, now, w.client < 0 ? "hangs up on the stranger" : "hangs up"});
     if (!w.dead) post(w, 1 - mine, {Event::disconnect, {}});
     if (n > 0) nodes[std::size_t(n)].wire = -1, redial(n);
   }
-  void lose(Wire& w) {
+  void empty(Wire& w) {  // whatever is on its way never arrives
     for (auto& way : w.way) {
       if (notes)
         for (auto& c : way)
           if (c.note >= 0) (*notes)[std::size_t(c.note)].fate = Note::lost;
       way.clear();
     }
-    w.dead = true;
   }
-  void mute(Wire& w) { lose(w); }
+  void lose(Wire& w) { empty(w), w.dead = true; }  // and neither does anything after it
   void cut(Wire& w) {
     lose(w);
     for (int dir : {0, 1}) post(w, dir, {Event::disconnect, {}});

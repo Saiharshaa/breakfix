@@ -120,7 +120,7 @@ const char* bf_look(int from) {
         const Order* t = ex ? ex->find_order(n - 1, tr->name_of(i)) : nullptr;
         bool differs = ex && (t ? t->status != o.status || t->cum != o.cum : o.status != 'R');
         if (i < first && !differs) continue;
-        j.open('[').num(i64(i)).num(o.side).num(o.qty).text(o.sym < SHARE_COUNT ? SHARES[o.sym] : "?").num(o.px / 100);
+        j.open('[').num(i64(i)).num(o.side).num(o.qty).text(o.sym < SHARE_COUNT ? SHARES[o.sym] : "XXXX").num(o.px / 100);
         j.text({&o.status, 1}).num(o.cum).text(t ? string_view(&t->status, 1) : "-").num(t ? t->cum : 0).close(']');
       }
       j.close(']');

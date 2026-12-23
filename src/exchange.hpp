@@ -180,10 +180,11 @@ class Exchange {
   Verdict new_order(int who, const Msg& m, Time t, Outbox& out) {
     for (int need : {tag::ClOrdID, tag::Symbol, tag::Side, tag::OrderQty, tag::OrdType, tag::TransactTime})
       if (!m.has(need)) return {1, need, "Required tag missing"};  // (14b)
-    string_view id = m[tag::ClOrdID], side = m[tag::Side], type = m[tag::OrdType], tif = m[tag::TimeInForce];
+    string_view id = m[tag::ClOrdID], symbol = m[tag::Symbol], side = m[tag::Side], type = m[tag::OrdType], tif = m[tag::TimeInForce];
     u64 qty = 0;
     i64 px = 0;
     if (id.size() > Order::ID) return {5, tag::ClOrdID, "ClOrdID is longer than 20 characters"};
+    if (symbol.size() > Order::ID) return {5, tag::Symbol, "Symbol is longer than 20 characters"};
     if (side != "1" && side != "2") return {5, tag::Side, "Side must be 1 or 2"};  // (14e)
     if (type != "1" && type != "2") return {5, tag::OrdType, "OrdType must be 1 or 2"};
     if (!tif.empty() && tif != "0" && tif != "3") return {5, tag::TimeInForce, "TimeInForce must be 0 or 3"};
@@ -198,12 +199,12 @@ class Exchange {
     o.now_or_never = type == "1" || tif == "3";
     o.id_size = u8(id.size());
     std::memcpy(o.client_id, id.data(), id.size());
-    o.sym = u8(std::find(std::begin(SHARES), std::end(SHARES), m[tag::Symbol]) - std::begin(SHARES));
+    o.sym = u8(std::find(std::begin(SHARES), std::end(SHARES), symbol) - std::begin(SHARES));
     if (lookup(who, id)) {
       if (m.yes(tag::PossResend)) return {};  // (19) they weren't sure we had it. We do
       ++duplicates;
       o.status = '8';
-      report(o, '8', 0, 0, id, {}, 6, "Duplicate order", t, out);
+      report(o, {.what = '8', .clid = id, .why = 6, .text = "Duplicate order", .symbol = symbol}, t, out);
       return {};
     }
     const char* problem = o.sym == SHARE_COUNT             ? "Unknown symbol"
@@ -217,7 +218,7 @@ class Exchange {
     orders.push_back(o);
     remember(o.id);
     Order& mine = orders.back();
-    report(mine, problem ? '8' : '0', 0, 0, id, {}, o.sym == SHARE_COUNT ? 1 : 99, problem, t, out);
+    report(mine, {.what = problem ? '8' : '0', .clid = id, .why = o.sym == SHARE_COUNT ? 1 : 99, .text = problem, .symbol = symbol}, t, out);
     if (problem) return {};
 
     if (tape) tape->ops.push_back({mine.id, false});
@@ -225,24 +226,26 @@ class Exchange {
     book.match(orders, mine, [&](Order& maker, u32 n, i64 at) {
       ++trades;
       if (tape) tape->trades.push_back({maker.id, mine.id, n, at});
-      report(maker, 'F', n, at, maker.clid(), {}, 0, nullptr, t, out);
-      report(mine, 'F', n, at, mine.clid(), {}, 0, nullptr, t, out);
+      report(maker, {.what = 'F', .clid = maker.clid(), .qty = n, .px = at}, t, out);
+      report(mine, {.what = 'F', .clid = mine.clid(), .qty = n, .px = at}, t, out);
     });
     if (!mine.left) return {};
     if (!mine.now_or_never) return book.add(orders, mine), Verdict{};
     mine.left = 0;  // whatever couldn't trade at once is cancelled
     mine.status = '4';
-    report(mine, '4', 0, 0, mine.clid(), {}, 0, "Nothing left to trade with", t, out);
+    report(mine, {.what = '4', .clid = mine.clid(), .text = "Nothing left to trade with"}, t, out);
     return {};
   }
 
   Verdict cancel(int who, const Msg& m, Time t, Outbox& out) {
-    for (int need : {tag::OrigClOrdID, tag::ClOrdID, tag::Symbol, tag::Side, tag::TransactTime})
+    for (int need : {tag::OrigClOrdID, tag::ClOrdID, tag::Symbol, tag::Side, tag::TransactTime, tag::OrderQty})
       if (!m.has(need)) return {1, need, "Required tag missing"};
+    for (int name : {tag::OrigClOrdID, tag::ClOrdID})
+      if (m[name].size() > Order::ID) return {5, name, "An order's name has 20 characters at most"};
     u32 n = lookup(who, m[tag::OrigClOrdID]);
     if (!n || !orders[n].left) {  // never heard of it, or it finished first
       Writer w;
-      w.put(tag::OrderID, n).put(tag::ClOrdID, m[tag::ClOrdID]).put(tag::OrigClOrdID, m[tag::OrigClOrdID]);
+      (n ? w.put(tag::OrderID, n) : w.put(tag::OrderID, "NONE")).put(tag::ClOrdID, m[tag::ClOrdID]).put(tag::OrigClOrdID, m[tag::OrigClOrdID]);
       w.put(tag::OrdStatus, n ? orders[n].status : '8').put(tag::CxlRejResponseTo, '1').put(tag::CxlRejReason, n ? 0 : 1);
       sessions[std::size_t(who)].send('9', w.put(tag::Text, n ? "Too late to cancel" : "Unknown order").fields(), t, out);
       return {};
@@ -253,25 +256,35 @@ class Exchange {
     o.left = 0;
     o.status = '4';
     if (bug(Bug::cancel_forgets_fills)) o.cum = 0, o.paid = 0;
-    report(o, '4', 0, 0, m[tag::ClOrdID], o.clid(), 0, nullptr, t, out);
+    report(o, {.what = '4', .clid = m[tag::ClOrdID], .original = o.clid()}, t, out);
     return {};
   }
 
-  // Tells the client what happened to their order. Every one has its own ExecID.
-  void report(const Order& o, char what, u32 qty, i64 px, string_view clid, string_view original, int why, const char* text, Time t, Outbox& out) {
-    Session& s = sessions[std::size_t(o.owner)];
+  struct News {              // something that happened to an order
+    char what;               // FIX ExecType. 0: accepted, F: traded, 4: cancelled, 8: refused
+    string_view clid;        // the client's name for whatever we are answering: an order, or the cancelling of one
+    string_view original{};  // after a cancel: the name of the order itself
+    u32 qty = 0;             // traded just now
+    i64 px = 0;
+    int why = 0;             // FIX OrdRejReason
+    const char* text = nullptr;
+    string_view symbol{};    // what the client called the share, in case we don't know it
+  };
+
+  // Tells the client about it. Every report has its own ExecID.
+  void report(const Order& o, const News& news, Time t, Outbox& out) {
     Writer w;
-    w.put(tag::OrderID, o.id).put(tag::ExecID, ++reports).put(tag::ExecType, what).put(tag::OrdStatus, o.status).put(tag::ClOrdID, clid);
-    if (!original.empty()) w.put(tag::OrigClOrdID, original);
-    if (o.sym < SHARE_COUNT) w.put(tag::Symbol, SHARES[o.sym]);
-    w.put(tag::Side, o.side == BUY ? '1' : '2').put(tag::OrderQty, o.qty);
+    o.id ? w.put(tag::OrderID, o.id) : w.put(tag::OrderID, "NONE");
+    w.put(tag::ExecID, ++reports).put(tag::ExecType, news.what).put(tag::OrdStatus, o.status).put(tag::ClOrdID, news.clid);
+    if (!news.original.empty()) w.put(tag::OrigClOrdID, news.original);
+    w.put(tag::Symbol, o.sym < SHARE_COUNT ? SHARES[o.sym] : news.symbol).put(tag::Side, o.side == BUY ? '1' : '2').put(tag::OrderQty, o.qty);
     if (o.px) w.price(tag::Price, o.px);
-    if (qty) w.put(tag::LastQty, qty).price(tag::LastPx, px);
+    if (news.qty) w.put(tag::LastQty, news.qty).price(tag::LastPx, news.px);
     w.put(tag::LeavesQty, o.left).put(tag::CumQty, o.cum).price(tag::AvgPx, o.cum ? (o.paid + o.cum / 2) / o.cum : 0);
     w.time(tag::TransactTime, t.wall);
-    if (what == '8') w.put(tag::OrdRejReason, why);
-    if (text) w.put(tag::Text, text);
-    s.send('8', w.fields(), t, out);
+    if (news.what == '8') w.put(tag::OrdRejReason, news.why);
+    if (news.text) w.put(tag::Text, news.text);
+    sessions[std::size_t(o.owner)].send('8', w.fields(), t, out);
   }
 
   // ---------- finding an order by the client's own name for it ----------

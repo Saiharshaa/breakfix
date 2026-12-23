@@ -46,7 +46,7 @@ inline std::string describe(const Msg& m) {
         case '0': out = "got your order " + id; break;
         case 'F': out = id + ": " + (m[tag::Side] == "1" ? "bought " : "sold ") + s(tag::LastQty) + " at " + s(tag::LastPx) + ", " + s(tag::LeavesQty) + " left"; break;
         case '4': out = (m.has(tag::OrigClOrdID) ? s(tag::OrigClOrdID) + " is cancelled" : id + ": the rest is cancelled"); break;
-        case '8': out = "order " + id + " refused: " + text; break;
+        case '8': out = id + " refused: " + text; break;
         default: out = "news about " + id;
       }
       break;

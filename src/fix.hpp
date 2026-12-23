@@ -110,7 +110,7 @@ inline bool read_time(string_view s, i64& out) {  // with or without millisecond
   if (!read_uint(s.substr(0, 4), y) || !read_uint(s.substr(4, 2), m) || !read_uint(s.substr(6, 2), d)) return false;
   if (!read_uint(s.substr(9, 2), hh) || !read_uint(s.substr(12, 2), mm) || !read_uint(s.substr(15, 2), ss)) return false;
   if (ms3 && !read_uint(s.substr(18, 3), ms)) return false;
-  if (y < 1970 || m < 1 || m > 12 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 60) return false;
+  if (y < 1970 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 60) return false;
   y -= m <= 2;
   u64 era = y / 400, yoe = y - era * 400, doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
   i64 days = i64(era * 146'097 + yoe * 365 + yoe / 4 - yoe / 100 + doy) - 719'468;

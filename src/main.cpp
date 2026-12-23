@@ -51,6 +51,10 @@ struct Args {
   }
 };
 
+bool good_name(const std::string& s) {  // it becomes part of every order's name, which may have 20 characters
+  return !s.empty() && s.size() <= 10 && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isalnum(c); });
+}
+
 std::vector<Member> read_members(const std::string& path) {
   std::ifstream in(path);
   if (!in) Args::fail("Can't read the members from " + (path.empty() ? "--members" : path));
@@ -58,7 +62,9 @@ std::vector<Member> read_members(const std::string& path) {
   for (std::string line; std::getline(in, line);) {
     std::istringstream words(line);
     Member m;
-    if (words >> m.name >> m.password && m.name[0] != '#') all.push_back(m);
+    if (!(words >> m.name >> m.password) || m.name[0] == '#') continue;
+    if (!good_name(m.name)) Args::fail("A member's name has 1 to 10 letters or digits. This one doesn't: " + m.name);
+    all.push_back(m);
   }
   if (all.empty()) Args::fail("There are no members in " + path);
   return all;
@@ -113,12 +119,14 @@ bool read_command(const std::string& line, Command& c, std::string& why) {
   c.side = verb == "buy" ? BUY : SELL;
   if (!(in >> c.qty >> share)) return false;
   c.sym = u8(std::find(std::begin(SHARES), std::end(SHARES), share) - std::begin(SHARES));
+  if (c.sym == SHARE_COUNT) return why = "The shares here are NOVA, ORCA and PINE", false;
   return !(in >> price) || read_price(price, c.px);
 }
 
 int trade(const Args& a) {
   if (a.plain.size() != 1) return std::fputs(USAGE, stderr), 2;
   std::string name = a.plain[0];
+  if (!good_name(name)) Args::fail("A name has 1 to 10 letters or digits.");
   const char* password = std::getenv("BREAKFIX_PASSWORD");
   if (!password) Args::fail("Set BREAKFIX_PASSWORD first.");
   Trader tr(name, "BFX", password, a.num("beat", 30) * SEC);
@@ -238,7 +246,8 @@ int check(const Args& a) {
   Problem p = compare(ex, list);
   if (p.what.empty() && match_slowly(ex.orders, tape.ops) != tape.trades) p.what = "the wrong orders were matched";
   if (!p.what.empty()) return std::printf("BROKEN: %s. %s\n", p.what.c_str(), p.where.c_str()), 1;
-  std::printf("Everyone agrees: %zu orders, %llu trades, nothing lost and nothing twice.\n", ex.orders.size() - 1, (unsigned long long)ex.trades);
+  auto count = [](u64 n, const char* what) { return std::to_string(n) + " " + what + (n == 1 ? "" : "s"); };
+  std::printf("Everyone agrees: %s, %s, nothing lost and nothing twice.\n", count(ex.orders.size() - 1, "order").c_str(), count(ex.trades, "trade").c_str());
   return 0;
 }
 

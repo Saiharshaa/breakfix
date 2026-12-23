@@ -104,7 +104,7 @@ class Trader {
     Mine& o = orders[n];
     Writer w;
     w.put(tag::OrigClOrdID, name_of(n)).put(tag::ClOrdID, name_of(n) + "x").put(tag::Symbol, string_view("NOVAORCAPINE").substr(o.sym * 4u, 4));
-    w.put(tag::Side, o.side == BUY ? '1' : '2').time(tag::TransactTime, t.wall);
+    w.put(tag::Side, o.side == BUY ? '1' : '2').time(tag::TransactTime, t.wall).put(tag::OrderQty, o.qty);
     o.cancel_seq = session.send('F', w.fields(), t, out);
     o.cancelling = true;
   }
@@ -124,7 +124,7 @@ class Trader {
         u32 n = u32(m.num(tag::LastQty));
         o->cum += n;
         o->left -= n;
-        o->paid += m.price(tag::LastPx) * n;
+        o->paid += i64(u64(m.price(tag::LastPx)) * n);
       }
       o->status = m[tag::OrdStatus].empty() ? '?' : m[tag::OrdStatus][0];
       if (o->status == '4' || o->status == '8') o->left = 0;

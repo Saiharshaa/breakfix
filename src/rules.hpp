@@ -5,12 +5,37 @@
 
 namespace bf {
 
+// The first field that FIX 4.4 requires in this kind of message but isn't there, or 0. The exchange has its own checks for
+// what comes in. This is for what goes out.
+inline int missing(const Msg& m) {
+  auto first = [&](std::initializer_list<int> tags) {
+    for (int t : tags)
+      if (!m.has(t)) return t;
+    return 0;
+  };
+  if (int t = first({tag::SenderCompID, tag::TargetCompID, tag::SendingTime})) return t;
+  switch (m.type.size() == 1 ? m.type[0] : 0) {
+    case '1': return first({tag::TestReqID});
+    case '2': return first({tag::BeginSeqNo, tag::EndSeqNo});
+    case '3': return first({tag::RefSeqNum});
+    case '4': return first({tag::NewSeqNo});
+    case '8': return first({tag::OrderID, tag::ExecID, tag::ExecType, tag::OrdStatus, tag::Symbol, tag::Side, tag::LeavesQty, tag::CumQty, tag::AvgPx});
+    case '9': return first({tag::OrderID, tag::ClOrdID, tag::OrigClOrdID, tag::OrdStatus, tag::CxlRejResponseTo});
+    case 'A': return first({tag::EncryptMethod, tag::HeartBtInt});
+    case 'D': return first({tag::ClOrdID, tag::Symbol, tag::Side, tag::TransactTime, tag::OrderQty, tag::OrdType});
+    case 'F': return first({tag::OrigClOrdID, tag::ClOrdID, tag::Symbol, tag::Side, tag::TransactTime, tag::OrderQty});
+    case 'j': return first({tag::RefMsgType, tag::BusinessRejectReason});
+    default: return 0;
+  }
+}
+
 // Listens to one direction of one session, like a tap on the line. It only sees what was really sent.
 class Police {
   std::vector<u64> said;  // what each sequence number stood for. 0: not used yet, 1: a session message, else a fingerprint
  public:
   const char* hear(const Msg& m) {
     if (m.bad >= 0) return "a message with a bad field was sent";
+    if (missing(m)) return "a message was sent without a field that FIX requires";
     if (m.type == "5" && m[tag::Text].substr(0, 17) == "MsgSeqNum too low") return "two healthy sides disagreed about the numbers";
     if (m.type == "4") {
       for (u64 s = m.seq; s < m.num(tag::NewSeqNo) && s < said.size(); ++s)
