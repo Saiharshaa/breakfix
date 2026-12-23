@@ -221,7 +221,11 @@ class World {
 
   void calm() {  // the storm is over: clocks are put right and disks are fast again
     calmed = true;
-    for (auto& n : nodes) n.clock = 0, n.slow = 0;
+    for (int n = 0; n <= plan.clients; ++n) {
+      Node& x = nodes[std::size_t(n)];
+      if (x.clock) tell(n, "the clock is right again");
+      x.clock = 0, x.slow = 0;
+    }
   }
 
   void strike(const Fault& f) {

@@ -181,7 +181,7 @@ function addRow(note) {
     if (/crashes|breaks|pulled/.test(text)) lanes.up = lanes.up.map((up, i) => up && n !== 0 && i !== n);
     if (text === "hangs up") lanes.up[n || note.to] = false;
     const quiet = note.kind !== TROUBLE;
-    const row = newRow(quiet ? "gap" : `trouble${/is back/.test(text) ? " good" : ""}`);
+    const row = newRow(quiet ? "gap" : `trouble${/is back|right again/.test(text) ? " good" : ""}`);
     const p = row.appendChild(make("p", "", sentence(n, text)));
     const at = x[Math.max(n, 0)];
     p.style.setProperty("--x", `${at}%`);
