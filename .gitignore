@@ -1,0 +1,4 @@
+bin/
+*.wasm
+*.log
+.DS_Store
