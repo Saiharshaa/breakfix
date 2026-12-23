@@ -62,6 +62,12 @@ inline bool read_price(string_view s, i64& out) {  // "10.02" -> 100200. A fifth
 }
 
 inline char* put_uint(char* p, u64 v) {  // returns the new end
+  if (v < 1000) {                         // nearly all of them: tags, sides, small quantities
+    if (v >= 100) *p++ = char('0' + v / 100);
+    if (v >= 10) *p++ = char('0' + v / 10 % 10);
+    *p++ = char('0' + v % 10);
+    return p;
+  }
   char t[20];
   int n = 0;
   do t[n++] = char('0' + v % 10);

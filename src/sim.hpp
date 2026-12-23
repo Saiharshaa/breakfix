@@ -5,12 +5,12 @@
 #include <memory>
 #include <queue>
 
-#include "exchange.hpp"
-#include "trader.hpp"
+#include "rules.hpp"
 
 namespace bf {
 
-struct Rng {  // splitmix64
+// splitmix64. Never draw two numbers in one expression: C++ doesn't say which comes first, and compilers disagree.
+struct Rng {
   u64 s;
   u64 next() {
     u64 z = (s += 0x9E37'79B9'7F4A'7C15);
@@ -75,7 +75,7 @@ struct Plan {  // everything a run depends on
     std::string s = std::to_string(seed);
     for (i64 v : {i64(clients), beat, storm, pace, distance, disk}) s += "." + std::to_string(v);
     for (auto& f : faults) {
-      s += std::string("_") + FAULT_NAMES[f.kind];
+      s += std::string("~") + FAULT_NAMES[f.kind];
       for (i64 v : {f.at, i64(f.who), f.size}) s += "." + std::to_string(v);
       s += "." + std::to_string(f.dice);
     }
@@ -102,13 +102,13 @@ struct Plan {  // everything a run depends on
       return true;
     };
     p = Plan{};
-    string_view head = cut(s, '_');
+    string_view head = cut(s, '~');
     u64 v[7];
     for (u64& x : v)
       if (!number(head, x)) return false;
     p.seed = v[0], p.clients = int(v[1]), p.beat = i64(v[2]), p.storm = i64(v[3]), p.pace = i64(v[4]), p.distance = i64(v[5]), p.disk = i64(v[6]);
     while (!s.empty()) {
-      string_view one = cut(s, '_'), name = cut(one, '.');
+      string_view one = cut(s, '~'), name = cut(one, '.');
       Fault f;
       int kind = 0;
       while (kind < Fault::COUNT && name != FAULT_NAMES[kind]) ++kind;
@@ -143,7 +143,10 @@ struct Plan {  // everything a run depends on
       case Fault::crash:
       case Fault::rot: f.size = r.between(50, 20'000) * MS; break;
       case Fault::pause: f.size = r.between(100, 30'000) * MS; break;
-      case Fault::clock: f.size = (r.one_in(2) ? r.between(1, 50) : r.between(130, 4000)) * SEC * (r.one_in(2) ? 1 : -1); break;
+      case Fault::clock:
+        f.size = (r.one_in(2) ? r.between(1, 50) : r.between(130, 4000)) * SEC;
+        if (r.one_in(2)) f.size = -f.size;
+        break;
       case Fault::slow_disk: f.size = r.between(1, 10) * SEC; break;
       default: break;
     }
@@ -173,68 +176,6 @@ struct Note {  // one line of the story, for people
   i64 at, until;
   std::string text;  // a FIX message, or a few words
 };
-
-// ---------- the rules that must hold ----------
-
-// Listens to one direction of one session, like a tap on the line. It only sees what was really sent.
-class Police {
-  std::vector<u64> said;  // what each sequence number stood for. 0: not used yet, 1: a session message, else a fingerprint
- public:
-  const char* hear(const Msg& m) {
-    if (m.bad >= 0) return "a message with a bad field was sent";
-    if (m.type == "5" && m[tag::Text].substr(0, 17) == "MsgSeqNum too low") return "two healthy sides disagreed about the numbers";
-    if (m.type == "4") {
-      for (u64 s = m.seq; s < m.num(tag::NewSeqNo) && s < said.size(); ++s)
-        if (said[s] > 1) return "a gap fill skipped a real message";
-      return nullptr;
-    }
-    u64 h = 1;
-    if (!is_admin(m.type) || m.type == "3") {
-      h = mix(7, m.type);
-      for (int i = 3; i < m.n; ++i)
-        if (!in_header(m.tags[i]) && m.tags[i] != tag::CheckSum) h = mix(mix(h, u64(m.tags[i])), m.vals[i]);
-      h |= 2;
-    }
-    if (said.size() <= m.seq) said.resize(m.seq * 2 + 64);
-    if (said[m.seq] && said[m.seq] != h) return "one sequence number was used for two different messages";
-    said[m.seq] = h;
-    return nullptr;
-  }
-};
-
-// The matching engine again, as simply as it can be written: look at every order, every time.
-inline std::vector<Trade> match_slowly(const std::vector<Order>& orders, const std::vector<Tape::Op>& ops) {
-  struct Waiting {
-    const Order* o;
-    u32 left;
-  };
-  std::vector<Waiting> book;
-  std::vector<Trade> trades;
-  for (auto& op : ops) {
-    if (op.cancel) {
-      std::erase_if(book, [&](const Waiting& w) { return w.o->id == op.order; });
-      continue;
-    }
-    const Order& me = orders[op.order];
-    u32 left = me.qty;
-    while (left) {
-      Waiting* best = nullptr;
-      for (auto& w : book) {
-        if (w.o->sym != me.sym || w.o->side == me.side) continue;
-        if (me.px && (me.side == BUY ? w.o->px > me.px : w.o->px < me.px)) continue;
-        if (!best || (me.side == BUY ? w.o->px < best->o->px : w.o->px > best->o->px)) best = &w;  // ties: the first one stays
-      }
-      if (!best) break;
-      u32 n = std::min(left, best->left);
-      trades.push_back({best->o->id, me.id, n, best->o->px});
-      left -= n;
-      best->left -= n;
-      std::erase_if(book, [](const Waiting& w) { return !w.left; });
-    }
-    if (left && !me.now_or_never) book.push_back({&me, left});
-  }
-  return trades;
-}
 
 // ---------- the world ----------
 
@@ -311,7 +252,7 @@ class World {
         break;
       case Fault::rot:  // the disk loses one bit of something it stored long ago. It's noticed at the next start
         if (!x.on || !x.last_save) break;
-        x.disk[std::size_t(dice.below(i64(x.last_save)))] ^= char(1 << dice.below(8));
+        flip_bit(x.disk, std::size_t(dice.below(i64(x.last_save) * 8)));
         x.rotten = true;
         crash(n, f.size, dice);
         break;
@@ -388,7 +329,7 @@ class World {
     Outbox out;
   };
   struct Wire {          // one TCP connection. Direction 0 goes to the exchange, direction 1 to the client
-    int id, client;      // client is -1 for a stranger
+    int id = 0, client = -1;  // client is -1 for a stranger
     bool open[2] = {true, true};  // is the receiving end of that direction still open?
     bool dead = false;   // whatever is sent now is lost
     bool answered = false;  // has the client heard that it's connected?
@@ -546,7 +487,10 @@ class World {
       std::size_t a = std::size_t(dice.below(i64(tail.size()))), b = std::size_t(dice.between(1, 200));
       for (std::size_t i = a; i < tail.size() && i < a + b; ++i) tail[i] = 0;
     }
-    if (dice.one_in(3)) tail.append(std::size_t(dice.between(1, 100)), char(dice.one_in(2) ? 0 : dice.below(256)));
+    if (dice.one_in(3)) {
+      char rubbish = char(dice.one_in(2) ? 0 : dice.below(256));
+      tail.append(std::size_t(dice.between(1, 100)), rubbish);
+    }
     x.last_save = x.disk.size();
     x.disk += tail;
     x.unsaved.clear();
@@ -619,7 +563,7 @@ class World {
     if (w.flips[dir] > 0) {
       --w.flips[dir];
       ++stats.garbled;
-      data[std::size_t(net.below(i64(data.size())))] ^= char(1 << net.below(8));
+      flip_bit(data, std::size_t(net.below(i64(data.size()) * 8)));
       if (note >= 0) (*notes)[std::size_t(note)].fate = Note::damaged;
     }
     // TCP keeps the order but not the edges: one message can arrive in several pieces.
@@ -672,9 +616,11 @@ class World {
   }
 
   Wire& plug_in(int n) {
-    int id = int(wires.size());
-    if (n > 0) nodes[std::size_t(n)].wire = id;
-    return wires.push_back({.id = id, .client = n}), wires.back();
+    Wire& w = wires.emplace_back();
+    w.id = int(wires.size()) - 1;
+    w.client = n;
+    if (n > 0) nodes[std::size_t(n)].wire = w.id;
+    return w;
   }
 
   void visit(Rng& dice) {  // someone who doesn't belong here
@@ -744,45 +690,9 @@ class World {
     const Exchange& ex = *nodes[0].ex;
     stats.orders = ex.orders.size() - 1;
     stats.trades = ex.trades;
-    if (ex.duplicates) return fail("an order reached the book twice");
-
-    for (int n = 1; n <= plan.clients; ++n) {
-      const Trader& tr = *nodes[std::size_t(n)].tr;
-      const Session &a = tr.session, &b = ex.sessions[std::size_t(n) - 1];
-      if (a.next_out != b.next_in || b.next_out != a.next_in) return fail("the two sides don't agree on the next number");
-      if (tr.breaks) return fail("the client's running total didn't match the exchange's");
-      u32 known = 0;
-      for (std::size_t i = 0; i < tr.orders.size(); ++i) {
-        auto& mine = tr.orders[i];
-        const Order* theirs = ex.find_order(n - 1, tr.name_of(i));
-        if (mine.status == 'R') {
-          if (theirs) return fail("an order was refused and accepted");
-          continue;
-        }
-        std::string which = tr.name_of(i) + ", sent as message " + std::to_string(mine.seq);
-        if (mine.status == 'A') return fail(theirs ? "the client was never told about its order" : "an order was lost", which);
-        if (!theirs) return fail("an order was lost", which);
-        ++known;
-        if (mine.status != theirs->status || mine.cum != theirs->cum || mine.left != theirs->left || mine.paid != theirs->paid)
-          return fail("client and exchange disagree about an order", which + ": status " + mine.status + " and " + theirs->status + ", filled " +
-                                                                         std::to_string(mine.cum) + " and " + std::to_string(theirs->cum));
-        if (mine.cancelling) return fail("a cancel was never answered", which);
-      }
-      for (std::size_t i = 1; i < ex.orders.size(); ++i) known -= ex.orders[i].owner == n - 1;
-      if (known) return fail("the exchange has an order that the client never sent");
-    }
-
-    i64 shares[2] = {0, 0}, money[2] = {0, 0};
-    for (std::size_t i = 1; i < ex.orders.size(); ++i) {
-      const Order& o = ex.orders[i];
-      if (o.cum + o.left > o.qty) return fail("more was traded than ordered");
-      if (o.status == '2' && o.cum != o.qty) return fail("a filled order wasn't full");
-      shares[o.side] += o.cum;
-      money[o.side] += o.paid;
-    }
-    if (shares[BUY] != shares[SELL] || money[BUY] != money[SELL]) return fail("what was bought isn't what was sold");
-    for (int s = 0; s < SHARE_COUNT; ++s)
-      if (int bid = ex.book(s).best(BUY), ask = ex.book(s).best(SELL); bid >= 0 && ask >= 0 && bid >= ask) return fail("the best buyer and seller should have traded");
+    std::vector<const Trader*> traders;
+    for (int n = 1; n <= plan.clients; ++n) traders.push_back(client(n));
+    if (Problem p = compare(ex, traders); !p.what.empty()) return fail(p.what, p.where);
 
     // Read every journal once more. It has to lead to the same place, and the trades have to be the ones the slow engine makes.
     for (std::size_t n = 0; n < nodes.size(); ++n) {
@@ -811,6 +721,7 @@ class World {
   void tell(int n, std::string text) {
     if (notes) notes->push_back({Note::trouble, Note::arrived, n, -1, now, now, std::move(text)});
   }
+  static void flip_bit(std::string& s, std::size_t bit) { s[bit / 8] ^= char(1 << (bit % 8)); }
   static std::string seconds(i64 ns) {
     i64 tenths = ns / (100 * MS);
     return (tenths < 0 ? "-" : "") + std::to_string(std::abs(tenths) / 10) + "." + std::to_string(std::abs(tenths) % 10) + " s";
