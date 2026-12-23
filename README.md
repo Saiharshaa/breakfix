@@ -19,7 +19,7 @@ Afterwards, every client's own record of the day has to match the exchange's, to
 
 | | |
 |---|---|
-| **2.5 million random storms** | 734 million orders, 17 million disasters, 1.56 million recoveries from a journal. Everyone's books agreed. The first 40,000 take 11 seconds on a laptop. |
+| **4 million random storms** | 1.17 billion orders, 27 million disasters, 2.5 million recoveries from a journal. Everyone's books agreed. The first 40,000 take 11 seconds on a laptop. |
 | **25 of 25 planted bugs** | Found by the simulator. The official FIX session tests, which don't cover crashes, find 12. |
 | **60 `kill -9`s in 10 seconds** | The real programs on real sockets. 6,000 orders later, nothing was lost and nothing happened twice. |
 | **292 ns for a message** | With its answers and its journal entry, at the median on one core. No memory is allocated. |
@@ -124,6 +124,15 @@ A third one took a server and some patience:
   with a damaged journal and didn't notice. It couldn't have: damage in the very last save looks exactly like a crash in
   the middle of it, so the simulator is supposed to leave that part of the disk alone. After a crash it had lost track of
   where the last save began. These storms are now repeated with every test.
+
+And once more, after 3,955,924 clean ones:
+
+- **A hello that arrived 12 seconds late** (storm 3,955,925). A trader's logon got stuck in the network. The trader gave
+  up, connected again and carried on with higher numbers. Then the old logon arrived after all, on the old connection,
+  with its old number. Closing a TCP connection doesn't take back what was already sent. The exchange refused it the way
+  FIX says, with "MsgSeqNum too low". The simulator had a rule that two healthy sides never say that to each other. The
+  rule was wrong: the message was old, but nobody had forgotten anything. Now it only counts on the connection that the
+  trader is using.
 
 A fourth only showed up in a browser:
 

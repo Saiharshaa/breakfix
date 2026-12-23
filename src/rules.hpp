@@ -33,10 +33,13 @@ inline int missing(const Msg& m) {
 class Police {
   std::vector<u64> said;  // what each sequence number stood for. 0: not used yet, 1: a session message, else a fingerprint
  public:
-  const char* hear(const Msg& m) {
+  // in_use: this is the connection that the client opened last. On an older one, a complaint about numbers is about a
+  // message that was stuck in the network while the client gave up and logged on again somewhere else. That's the
+  // network's doing, and nobody has forgotten anything (storm 3,955,925).
+  const char* hear(const Msg& m, bool in_use) {
     if (m.bad >= 0) return "a message with a bad field was sent";
     if (missing(m)) return "a message was sent without a field that FIX requires";
-    if (m.type == "5" && m[tag::Text].substr(0, 17) == "MsgSeqNum too low") return "two healthy sides disagreed about the numbers";
+    if (in_use && m.type == "5" && m[tag::Text].substr(0, 17) == "MsgSeqNum too low") return "two healthy sides disagreed about the numbers";
     if (m.type == "4") {
       for (u64 s = m.seq; s < m.num(tag::NewSeqNo) && s < said.size(); ++s)
         if (said[s] > 1) return "a gap fill skipped a real message";
