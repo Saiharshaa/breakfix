@@ -272,6 +272,12 @@ TEST("the same seed always gives the same storm") {
     CHECK(a.run() && b.run() && a.digest() == b.digest() && a.now == b.now && a.stats.messages == b.stats.messages);
   }
 }
+TEST("storms that once broke something, in the exchange or in the simulator itself") {
+  for (u64 seed : {24, 25, 67, 167, 364, 433, 483, 12'912, 325'731, 359'641}) {
+    World w(Plan::from(seed));
+    CHECK(w.run());
+  }
+}
 TEST("a plan can be written down and read back") {
   for (u64 seed = 1; seed < 300; ++seed) {
     Plan p = Plan::from(seed), q;

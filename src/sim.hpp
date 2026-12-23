@@ -252,7 +252,8 @@ class World {
         if (dice.one_in(2)) crash(n, f.size, dice);
         else x.doomed = f.size, x.doom = dice;  // wait for the worst moment: the middle of a save
         break;
-      case Fault::rot:  // the disk loses one bit of something it stored long ago. It's noticed at the next start
+      case Fault::rot:  // the disk loses one bit of something it stored long ago. It's noticed at the next start. Damage to the
+                        // very last save would look the same as a crash in the middle of it, so that is left alone
         if (!x.on || !x.last_save) break;
         flip_bit(x.disk, std::size_t(dice.below(i64(x.last_save) * 8)));
         x.rotten = true;
@@ -339,7 +340,7 @@ class World {
     u32 life = 0;        // goes up with every crash, so that what was planned before it can be recognised
     i64 frozen = 0, clock = 0, slow = 0, unplugged = 0, alarm = NEVER;
     i64 born = 0;        // when this computer was switched on. Its own timers count from there
-    std::size_t last_save = 0;  // where on the disk the last write began
+    std::size_t last_save = 0;  // where the last finished save began. Nothing on the disk vouches for what comes after this
     i64 doomed = 0;      // if not 0: crash during the next save, and stay down this long
     Rng doom{0};
     int wire = -1;       // a client's current connection
@@ -474,6 +475,7 @@ class World {
       if (!x.rotten) fail("it refused to start with a good journal");
       return;
     }
+    if (x.rotten && !end.damaged) fail("damage to the journal went unnoticed");
     if (!bug(Bug::keeps_torn_tail)) x.disk.resize(end.at);
     x.on = true;
     if (!x.disk.empty()) {
@@ -510,7 +512,6 @@ class World {
       char rubbish = char(dice.one_in(2) ? 0 : dice.below(256));
       tail.append(std::size_t(dice.between(1, 100)), rubbish);
     }
-    x.last_save = x.disk.size();
     x.disk += tail;
     x.unsaved.clear();
     i64 how = dice.below(3);
