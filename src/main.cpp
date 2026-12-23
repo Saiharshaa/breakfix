@@ -121,7 +121,11 @@ bool read_command(const std::string& line, Command& c, std::string& why) {
   c.side = verb == "buy" ? BUY : SELL;
   if (!(in >> c.qty >> share)) return false;
   c.sym = u8(std::find(std::begin(SHARES), std::end(SHARES), share) - std::begin(SHARES));
-  if (c.sym == SHARE_COUNT) return why = "The shares here are NOVA, ORCA and PINE", false;
+  if (c.sym == SHARE_COUNT) {
+    why = "The shares here are:";
+    for (auto s : SHARES) why.append(" ").append(s);
+    return false;
+  }
   return !(in >> price) || read_price(price, c.px);
 }
 

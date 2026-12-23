@@ -8,7 +8,7 @@
 namespace bf {
 
 inline constexpr string_view SHARES[] = {"NOVA", "ORCA", "PINE"};
-inline constexpr int SHARE_COUNT = 3;
+inline constexpr int SHARE_COUNT = int(std::size(SHARES));
 
 struct Member {
   std::string name, password;

@@ -44,7 +44,7 @@ std::string message(Rng& r, int who, u32 seq, i64 wall) {
   };
   if (*type == 'D' || *type == 'F') {
     say(tag::ClOrdID, r.below(200));
-    say(tag::Symbol, SHARES[r.below(3)]);
+    say(tag::Symbol, SHARES[r.below(SHARE_COUNT)]);
     say(tag::Side, r.one_in(2) ? '1' : '2');
     if (r.one_in(40)) w.put(tag::TransactTime, field(r));
     else w.time(tag::TransactTime, wall);
