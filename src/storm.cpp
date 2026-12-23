@@ -103,7 +103,7 @@ int run(const Args& a) {
           std::lock_guard hold(lock);
           broken[w.wrong].push_back(seed);
         }
-        mark += mix(mix(seed, w.digest()), w.stats.messages);
+        mark += w.fingerprint();
         mine += w.stats;
       }
       std::lock_guard hold(lock);

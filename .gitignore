@@ -1,4 +1,4 @@
 bin/
-*.wasm
+web/breakfix.js
 *.log
 .DS_Store

@@ -6,12 +6,13 @@ CHECKED = -std=c++20 -O1 -g $(WARN) -pthread -fsanitize=address,undefined -fno-s
 HEADERS = $(wildcard src/*.hpp) $(wildcard tests/*.hpp)
 
 all: bin/breakfix bin/storm bin/storm-bugs bin/bench
-checks: bin/session_test bin/parts_test bin/fuzz
+checks: bin/session_test bin/parts_test bin/web_test bin/fuzz
 
 # Everything, in a minute or two.
 test: all checks
 	./bin/session_test
 	./bin/parts_test
+	./bin/web_test
 	./bin/fuzz 10
 	./bin/storm-bugs bugs
 	./bin/storm run --runs 20000
@@ -30,7 +31,17 @@ bin/%: tests/%.cpp $(HEADERS) | bin
 bin:
 	mkdir -p bin
 
-clean:
-	rm -rf bin
+# The simulator for the browser. Needs Emscripten: https://emscripten.org
+WEB = bf_bugs bf_plan_of bf_open bf_run_to bf_run_all bf_look bf_search bf_shrink bf_fingerprint
+comma = ,
+empty =
+space = $(empty) $(empty)
+web: src/web.cpp $(HEADERS)
+	em++ -std=c++20 -O2 -DBREAKFIX_BUGS -fno-exceptions -fno-rtti $< -o web/breakfix.js \
+	  -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web,worker,node \
+	  -sEXPORTED_FUNCTIONS=$(subst $(space),$(comma),$(addprefix _,$(WEB))) -sEXPORTED_RUNTIME_METHODS=cwrap
 
-.PHONY: all checks test clean
+clean:
+	rm -rf bin web/breakfix.js
+
+.PHONY: all checks test web clean

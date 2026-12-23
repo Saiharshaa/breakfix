@@ -279,15 +279,32 @@ class World {
     }
   }
 
+  // Is everyone back, with nothing on its way and nothing missing?
+  bool settled() const {
+    for (std::size_t n = 0; n < nodes.size(); ++n) {
+      const Node& x = nodes[n];
+      if (!x.on || x.saving || !x.inbox.empty() || now < x.frozen) return false;
+      if (n == 0) continue;
+      const Session &a = x.tr->session, &b = nodes[0].ex->sessions[n - 1];
+      if (a.state != Session::up || b.state != Session::up || a.conn != b.conn || a.waiting || b.waiting) return false;
+      if (a.next_out != b.next_in || b.next_out != a.next_in) return false;
+    }
+    return true;
+  }
+
   const Exchange* exchange() const { return nodes[0].ex.get(); }
   const Trader* client(int n) const { return nodes[std::size_t(n)].tr.get(); }
   bool is_on(int n) const { return nodes[std::size_t(n)].on; }
+  bool stopped() const { return over; }  // someone refused to start
 
   u64 digest() const {
     u64 h = 0;
     for (auto& n : nodes) h = mix(h, n.ex ? n.ex->digest() : n.tr ? n.tr->digest() : 0);
     return h;
   }
+
+  // One number for the whole run. If a single message was different anywhere, so is this.
+  u64 fingerprint() const { return mix(mix(plan.seed, digest()), stats.messages); }
 
   void fail(std::string why, std::string more = "") {
     if (wrong.empty()) wrong = std::move(why), detail = std::move(more);
@@ -673,18 +690,6 @@ class World {
   }
 
   // ---------- at the end ----------
-
-  bool settled() const {
-    for (std::size_t n = 0; n < nodes.size(); ++n) {
-      const Node& x = nodes[n];
-      if (!x.on || x.saving || !x.inbox.empty() || now < x.frozen) return false;
-      if (n == 0) continue;
-      const Session &a = x.tr->session, &b = nodes[0].ex->sessions[n - 1];
-      if (a.state != Session::up || b.state != Session::up || a.conn != b.conn || a.waiting || b.waiting) return false;
-      if (a.next_out != b.next_in || b.next_out != a.next_in) return false;
-    }
-    return true;
-  }
 
   void check() {
     const Exchange& ex = *nodes[0].ex;
