@@ -17,8 +17,10 @@
   <nav><b>breakfix</b><a href="https://github.com/Saiharshaa/breakfix">Code on GitHub</a></nav>
   <h1>Pull the cable. No order gets lost.</h1>
   <p>Two traders and a small stock exchange, running in your browser. They speak FIX, the language real exchanges use. Break something and watch them put it right.</p>
-  <div id="scene" aria-hidden="true"></div>
-  <div id="levers"></div>
+  <div id="front">
+    <div id="scene" aria-hidden="true"></div>
+    <div id="levers"></div>
+  </div>
 </header>
 
   <section id="ladder" aria-label="Every message between the traders and the exchange">
@@ -30,6 +32,7 @@
     </div>
     <ul id="faults"></ul>
     <ol id="rows" tabindex="0"></ol>
+    <noscript>This page needs JavaScript. The code is on GitHub.</noscript>
   </section>
 
   <aside>
@@ -63,7 +66,11 @@
     <li><b>Number everything.</b> A missing number means a missing message, so the other side asks for it again.</li>
     <li><b>After a crash, read it all again.</b> The same journal always leads to the same state, down to the last share.</li>
   </ol>
-  <div id="figures"></div>
+  <div id="figures">
+    <p><b>25 of 25</b>planted mistakes found by the simulator. The official FIX session tests, which don&rsquo;t cover crashes, find 12.</p>
+    <p><b>40,000</b>random storms with 11.8 million orders. Afterwards, every book agreed with every other.</p>
+    <p><b>292 ns</b>to handle a message, with its answers and its place in the journal, on one core of a MacBook Air.</p>
+  </div>
 </section>
 
 <footer>

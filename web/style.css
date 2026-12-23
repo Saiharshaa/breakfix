@@ -43,11 +43,15 @@ header p { max-width: 66ch; margin-top: 8px; }
 #scene { height: 150px; margin-top: 6px; }
 #scene svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #levers { position: relative; height: 62px; }
-#levers button { position: absolute; left: var(--x); transform: translateX(-50%); min-height: 44px; padding: 0 12px; background: var(--yellow); border-color: var(--ink); white-space: nowrap; }
+#levers button { position: absolute; left: var(--x); transform: translateX(-50%); padding: 0 12px; background: var(--yellow); border-color: var(--ink); font-size: 15px; white-space: nowrap; }
 #levers button.cable { background: var(--ink); color: var(--yellow); font-weight: 700; }
 
-/* The machines have to stand exactly above their columns, so the scene is as wide as the rows. */
-#scene, #levers { width: var(--rows, 100%); }
+/* The machines have to stand exactly above their columns, so the front is as wide as the rows. */
+#front { width: var(--rows, 100%); container-type: inline-size; }
+@container (max-width: 780px) { /* five buttons in one row would touch */
+  #levers { height: 104px; }
+  #levers button.machine { top: 52px; }
+}
 
 #clock { display: flex; gap: 10px; align-items: center; padding: 14px 0 6px; }
 #clock button { min-width: 84px; }
@@ -58,7 +62,7 @@ input[type="range"] { flex: 1; height: 44px; accent-color: var(--text); margin: 
 #faults { display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; align-items: center; padding-bottom: 6px; font-size: 14px; color: var(--quiet); }
 #faults button { min-height: 32px; font-size: 14px; padding: 0 10px; border-width: 1px; color: var(--red); }
 
-#rows { position: relative; height: clamp(280px, calc(100vh - 510px), 680px); overflow-y: auto; overflow-x: hidden; border-top: 2px solid var(--text); overscroll-behavior: contain; font-size: 14px; scrollbar-width: thin; }
+#rows { position: relative; height: clamp(280px, calc(100vh - 510px), 680px); overflow-y: auto; overflow-x: hidden; border-top: 2px solid var(--text); overscroll-behavior: contain; scrollbar-gutter: stable; font-size: 14px; scrollbar-width: thin; }
 #rows li { position: relative; min-height: 27px; display: flow-root; }
 #rows .lane { position: absolute; top: 0; bottom: 0; left: var(--x); width: 3px; margin-left: -1.5px; background: var(--text); }
 #rows .lane.off { background: repeating-linear-gradient(var(--red) 0 3px, transparent 3px 7px); }
@@ -113,11 +117,13 @@ aside select { width: 100%; background: var(--ground); }
 #how { background: var(--yellow); color: var(--ink); padding-block: clamp(36px, 5vw, 64px); }
 #how > ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px 36px; margin-top: 24px; }
 #how li b { display: block; font-size: 19px; margin-bottom: 4px; }
-#figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 20px 36px; margin-top: 40px; border-top: 2px solid var(--ink); padding-top: 24px; }
+#figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px 36px; margin-top: 40px; border-top: 2px solid var(--ink); padding-top: 24px; }
 #figures b { display: block; font-size: clamp(28px, 3.6vw, 42px); letter-spacing: -0.02em; line-height: 1.1; }
-#figures:empty { display: none; }
 footer { padding-block: 28px 40px; font-size: 15px; color: var(--quiet); }
 
+@media (max-width: 1295px) { /* the buttons take two rows here, see #front */
+  #rows { height: clamp(280px, calc(100vh - 552px), 680px); }
+}
 @media (max-width: 999px) {
   :root { --aside: 0px; --between: 0px; }
   main { grid-template-columns: var(--side) minmax(0, 1fr) var(--side); }
@@ -126,12 +132,14 @@ footer { padding-block: 28px 40px; font-size: 15px; color: var(--quiet); }
 }
 @media (max-width: 640px) {
   #scene { height: clamp(92px, 27vw, 150px); }
-  #levers { height: 104px; }
   #levers button { font-size: 14px; padding: 0 9px; }
-  #levers button.machine { top: 52px; }
   #rows, #rows .say { font-size: 13px; }
   #rows .say { padding-inline: 5px; gap: 4px; }
   #clock button { min-width: 72px; padding: 0 10px; }
+}
+@container (max-width: 345px) {
+  #levers { --edge: 33px; }
+  #levers button { font-size: 13px; padding: 0 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #rows .say::after { transform: none; }

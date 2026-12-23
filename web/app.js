@@ -44,6 +44,7 @@ function readPlan(text) {
 const ns = (ms) => Math.floor(ms * 1000) * 1000; // the engine counts in the same steps
 
 const newStage = (plan) => ({ plan, text: planText(plan), bug: 0, clients: plan.clients, now: 0, end: 0, notes: [], open: 0, view: null, story: null });
+const DAY = 3590e3; // the engine's plans last an hour at most. Then the exchange closes by itself
 let home = newStage(newPlan()); // the exchange you play with
 let hunt = null; // the smallest disaster that shows a planted bug
 let stage = home;
@@ -124,6 +125,7 @@ function inShort(note) {
     case "TestRequest": return "still there?";
     case "Heartbeat": return "still here";
     case "Logout": return "goodbye";
+    case "CancelReject": return `${field[41]} too late`;
     default: return note.text;
   }
 }
@@ -246,6 +248,7 @@ function draw() {
   if (s.story && s.now >= s.end && !rows.querySelector(".end-of-story")) {
     const { wrong, detail } = s.story;
     const text = wrong ? `Broken: ${wrong}.${detail ? ` ${detail}.` : ""}` : s.view.over && s.view.nodes.some((n) => !n.on) ? "It stopped safely, and nobody was told anything untrue." : "Everyone agrees. Nothing was lost, and nothing happened twice.";
+    if (s.view.more) newRow("gap").append(make("p", "", `and ${s.view.more.toLocaleString("en-US")} more like these`));
     rows.append(make("li", `end-of-story${wrong ? " bad" : ""}`, text));
     if (/one sequence number/.test(wrong)) markClash();
     playing = false;
@@ -442,7 +445,7 @@ function buildLevers() {
     b.style.setProperty("--x", at);
     b.onclick = () => strike(fault);
   };
-  const near = (at) => `clamp(44px, ${at}%, calc(100% - 44px))`;
+  const near = (at) => `clamp(var(--edge, 44px), ${at}%, calc(100% - var(--edge, 44px)))`;
   x.forEach((at, n) => {
     if (n) lever("cable", `${(at + x[0]) / 2}%`, "Pull the cable", { kind: "unplug", who: n, size: 8e9 });
     lever("machine", near(at), n ? `Crash T${n}` : "Crash the exchange", { kind: "crash", who: n, size: 3e9 });
@@ -555,7 +558,7 @@ $("close").onclick = () => (home.story ? reopen() : closeUp());
 function closeUp() {
   inTurn(async () => {
     const now = home.now;
-    const done = await wholeStory(planText({ ...home.plan, storm: ns(now) }), 0, home.clients);
+    const done = await wholeStory(planText({ ...home.plan, storm: ns(Math.min(now, 3600e3)) }), 0, home.clients);
     home = stage = Object.assign(done, { now });
     playing = true;
     listFaults();
@@ -591,17 +594,20 @@ const bugList = lab("bugs").then((list) => {
   $("bug").onchange();
   return list;
 });
-$("bug").onchange = () => {
-  $("story").textContent = bugs[$("bug").value]?.[2] ?? "";
+function forgetHunt() {
   $("progress").replaceChildren();
   $("fixed").hidden = true;
+  if (hunt) hunt.told = true; // it may still be playing, and its ending doesn't belong to whatever comes next
+}
+$("bug").onchange = () => {
+  $("story").textContent = bugs[$("bug").value]?.[2] ?? "";
+  forgetHunt();
 };
 
 $("find").onclick = async () => {
   const bug = Number($("bug").value);
   $("find").disabled = $("bug").disabled = true;
-  $("fixed").hidden = true;
-  $("progress").replaceChildren();
+  forgetHunt();
   const line = step("Storm 1");
   let seed = 1, found;
   for (;;) {
@@ -634,7 +640,8 @@ $("fixed").onclick = () => {
   });
 };
 function storyOver(s) {
-  if (s !== hunt) return;
+  if (s !== hunt || s.told) return;
+  s.told = true;
   if (s.story.wrong) {
     step(`Broken: ${s.story.wrong}.`, "bad");
     $("fixed").hidden = false;
@@ -698,5 +705,6 @@ for (let before = performance.now(); ; ) {
   const passed = Math.min(now - before, 100);
   before = now;
   if (playing) await inTurn(() => move(stage, passed * speed));
+  if (stage === home && !home.story && home.now > DAY) closeUp();
   draw();
 }
