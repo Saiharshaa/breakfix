@@ -52,7 +52,8 @@ web: src/web.cpp $(HEADERS)
 # The page on this machine, once web/breakfix.js is there: http://localhost:8123
 show:
 	@test -f web/breakfix.js || { echo "web/breakfix.js isn't there yet: run make web first"; exit 1; }
-	cd web && python3 -m http.server 8123 --bind 127.0.0.1
+	@if nc -z 127.0.0.1 8123 2>/dev/null; then echo "The page is already up: http://localhost:8123"; \
+	else cd web && python3 -m http.server 8123 --bind 127.0.0.1; fi
 
 clean:
 	rm -rf bin web/breakfix.js

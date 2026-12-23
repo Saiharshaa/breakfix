@@ -62,3 +62,27 @@ jobs:
       - run: |
           tail -n +1 fingerprint-*/fingerprint.txt
           test "$(cat fingerprint-*/fingerprint.txt | sort -u | wc -l)" -eq 2
+
+  # The page that was tested above goes online: https://saiharshaa.github.io/breakfix
+  # Only from main, and only once the repo is public.
+  page:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    needs: same-everywhere
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: page
+          path: page
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: page
+      - id: online
+        uses: actions/deploy-pages@v5

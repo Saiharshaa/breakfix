@@ -4,7 +4,9 @@
 
 **A small stock exchange that doesn't lose orders, and a simulator that does its worst to make it.**
 
-![Someone pulls out a trader's cable, then crashes the exchange. Both come back, and everyone's books agree.](docs/demo.gif)
+[![Someone pulls out a trader's cable, then crashes the exchange. Both come back, and everyone's books agree.](docs/demo.gif)](https://saiharshaa.github.io/breakfix/)
+
+**[Try it in your browser](https://saiharshaa.github.io/breakfix/).** The page runs the same code. Pull a cable, crash the exchange, or plant a bug and watch the simulator find it.
 
 Trading firms and exchanges talk to each other in FIX. Every message has a number, and when something goes wrong, the
 two sides have to work out exactly what the other one missed. On a good day that's easy. The hard part is the cable
@@ -17,7 +19,7 @@ Afterwards, every client's own record of the day has to match the exchange's, to
 
 | | |
 |---|---|
-| **40,000 random storms** | 11.8 million orders, 272,000 disasters, 24,900 recoveries from a journal. Everyone's books agreed. It takes 11 seconds on a laptop. |
+| **2.5 million random storms** | 734 million orders, 17 million disasters, 1.56 million recoveries from a journal. Everyone's books agreed. The first 40,000 take 11 seconds on a laptop. |
 | **25 of 25 planted bugs** | Found by the simulator. The official FIX session tests, which don't cover crashes, find 12. |
 | **60 `kill -9`s in 10 seconds** | The real programs on real sockets. 6,000 orders later, nothing was lost and nothing happened twice. |
 | **292 ns for a message** | With its answers and its journal entry, at the median on one core. No memory is allocated. |
@@ -215,7 +217,7 @@ share a misunderstanding of FIX. A test against another engine would show that.
 | `src/bugs.hpp` | The 25 planted bugs |
 | `tests/` | The official session cases, the parts, hostile input, and `kill -9` |
 | `web/` | The page |
-| `.github/workflows/ci.yml` | What GitHub runs on every push: all tests on Linux and on a Mac, and the browser build |
+| `.github/workflows/ci.yml` | What GitHub runs on every push: all tests on Linux and on a Mac, and the browser build. From `main`, the page that was tested then goes online |
 
 ## Sources
 
