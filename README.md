@@ -17,7 +17,7 @@ Afterwards, every client's own record of the day has to match the exchange's, to
 |---|---|
 | **40,000 random storms** | 11.8 million orders, 272,000 disasters, 24,900 recoveries from a journal. Everyone's books agreed. It takes 11 seconds on a laptop. |
 | **25 of 25 planted bugs** | Found by the simulator. The official FIX session tests, which don't cover crashes, find 12. |
-| **55 `kill -9`s in 10 seconds** | The real programs on real sockets. 6,000 orders later, nothing was lost and nothing happened twice. |
+| **60 `kill -9`s in 10 seconds** | The real programs on real sockets. 6,000 orders later, nothing was lost and nothing happened twice. |
 | **292 ns for a message** | With its answers and its journal entry, at the median on one core. No memory is allocated. |
 
 ## How an order survives
