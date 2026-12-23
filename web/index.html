@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>breakfix</title>
+<meta name="description" content="A small stock exchange that you can break in your browser. Pull its cables, crash it, plant bugs in it, and watch it recover without losing an order.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffd21f'/%3E%3Cpath d='M4 18h8m8 0h8M12 12v12h4m4-12v12h-1' fill='none' stroke='%23141414' stroke-width='3.5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <nav><b>breakfix</b><a href="https://github.com/Saiharshaa/breakfix">Code on GitHub</a></nav>
+  <h1>Pull the cable. No order gets lost.</h1>
+  <p>Two traders and a small stock exchange, running in your browser. They speak FIX, the language real exchanges use. Break something and watch them put it right.</p>
+  <div id="front">
+    <div id="scene" aria-hidden="true"></div>
+    <div id="levers"></div>
+  </div>
+</header>
+
+  <section id="ladder" aria-label="Every message between the traders and the exchange">
+    <div id="clock">
+      <button id="play" aria-label="Pause">Pause</button>
+      <input id="time" type="range" min="0" max="1000" value="1000" aria-label="Go back in time">
+      <output id="now">0:00</output>
+      <button id="speed" aria-label="Speed">2x</button>
+    </div>
+    <ul id="faults"></ul>
+    <ol id="rows" tabindex="0"></ol>
+    <noscript>This page needs JavaScript. The code is on GitHub.</noscript>
+  </section>
+
+  <aside>
+    <div id="tabs" role="tablist">
+      <button role="tab" id="tab-books" aria-controls="books" aria-selected="true">The books</button>
+      <button role="tab" id="tab-bugs" aria-controls="bugs" aria-selected="false">Plant a bug</button>
+    </div>
+    <section id="books" role="tabpanel" aria-labelledby="tab-books">
+      <p id="sum" class="big">Opening the exchange.</p>
+      <p>Each side writes down every order for itself. After any disaster, both books have to say the same.</p>
+      <div id="ledgers"></div>
+      <button id="close">Close the exchange and compare</button>
+    </section>
+    <section id="bugs" role="tabpanel" aria-labelledby="tab-bugs" hidden>
+      <p class="big">Would the tests notice?</p>
+      <p>Pick a mistake that real systems have made. The simulator throws random disasters at the exchange until it shows, then looks for the smallest one that's enough.</p>
+      <label for="bug">The mistake</label>
+      <select id="bug"></select>
+      <p id="story"></p>
+      <button id="find" class="strong">Find it</button>
+      <ol id="progress" aria-live="polite"></ol>
+      <button id="fixed" hidden>Same disaster, without the mistake</button>
+    </section>
+  </aside>
+</main>
+
+<section id="how">
+  <h2>How it survives</h2>
+  <ol>
+    <li><b>Write it down first.</b> Whatever arrives goes into a journal on disk before anyone gets an answer.</li>
+    <li><b>Number everything.</b> A missing number means a missing message, so the other side asks for it again.</li>
+    <li><b>After a crash, read it all again.</b> The same journal always leads to the same state, down to the last share.</li>
+  </ol>
+  <div id="figures">
+    <p><b>25 of 25</b>planted mistakes found by the simulator. The official FIX session tests, which don&rsquo;t cover crashes, find 12.</p>
+    <p><b>2.5 million</b>random storms with 734 million orders. Afterwards, every book agreed with every other.</p>
+    <p><b>292 ns</b>to handle a message, with its answers and its place in the journal, on one core of a MacBook Air.</p>
+  </div>
+</section>
+
+<footer>
+  <p>Written in C++20 without any libraries. The page runs the same code, compiled to WebAssembly. The orders are made up.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

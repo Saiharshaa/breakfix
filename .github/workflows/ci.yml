@@ -1,0 +1,88 @@
+name: ci
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # so that a failure in front of a pipe counts
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -j4 all checks
+      - run: make test
+      - run: |
+          ./bin/storm run --runs 6000 | grep fingerprint | tee fingerprint.txt
+          ./bin/web_test answers 100 | tee -a fingerprint.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fingerprint-${{ matrix.os }}
+          path: fingerprint.txt
+
+  # The simulator as WebAssembly, for the page. The built page is kept with the run, as "page".
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD:/src" emscripten/emsdk:7.0.5 make web
+      - run: node tests/web_test.mjs 6000 100 fingerprint.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fingerprint-web
+          path: fingerprint.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: page
+          path: web/
+
+  # One seed has to give the same run on Linux, on a Mac and in a browser, and the page has to be told the same about it.
+  same-everywhere:
+    needs: [test, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: fingerprint-*
+      - run: |
+          tail -n +1 fingerprint-*/fingerprint.txt
+          test "$(cat fingerprint-*/fingerprint.txt | sort -u | wc -l)" -eq 2
+
+  # The page that was tested above goes online: https://saiharshaa.github.io/breakfix
+  # Only from main, and only once the repo is public.
+  page:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    needs: same-everywhere
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: page
+          path: page
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: page
+      - id: online
+        uses: actions/deploy-pages@v5
