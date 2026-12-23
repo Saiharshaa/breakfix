@@ -157,7 +157,7 @@ int trade(const Args& a) {
       }
       if (tr.orders.size() < want || now < next) continue;
       next = now + 20 * MS;
-      finished = true;  // enough. Cancel what is still waiting, and leave once everything is settled
+      finished = tr.session.state == Session::up && !tr.session.waiting;  // enough. Cancel what is still waiting, and leave once everything is settled
       for (std::size_t i = 0; i < tr.orders.size(); ++i) {
         auto& o = tr.orders[i];
         if (o.working() || o.status == 'A' || o.cancelling) finished = false;
@@ -245,6 +245,15 @@ int check(const Args& a) {
     replay_into(*traders.back(), a.plain[i]);
     list.push_back(traders.back().get());
   }
+  bool finished = true;
+  for (auto& tr : traders)
+    for (auto& s : ex.sessions) {
+      i64 there = i64(tr->session.next_out) - s.next_in, back = i64(s.next_out) - tr->session.next_in;
+      if (s.peer != tr->session.me || there < 0 || back < 0 || there + back == 0) continue;
+      std::printf("%s isn't finished: %lld sent to the exchange and %lld sent back never arrived. They're sent again at the next logon.\n", s.peer.c_str(), (long long)there, (long long)back);
+      finished = false;
+    }
+  if (!finished) return 3;
   Problem p = compare(ex, list);
   if (p.what.empty() && match_slowly(ex.orders, tape.ops) != tape.trades) p.what = "the wrong orders were matched";
   if (!p.what.empty()) return std::printf("BROKEN: %s. %s\n", p.what.c_str(), p.where.c_str()), 1;

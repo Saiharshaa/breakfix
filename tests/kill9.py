@@ -54,14 +54,17 @@ try:
         start(name)
 
     print(f"seed {seed}: {kills} kills in {SECONDS:.0f} seconds. Waiting for everyone to finish.")
-    limit = time.time() + 30
-    for name in names:
-        try:
-            code = running[name].wait(max(1, limit - time.time()))
-        except subprocess.TimeoutExpired:
-            sys.exit(f"BROKEN: {name} is still waiting for an answer it should have had. See {folder}")
-        if code != 0:
-            sys.exit(f"BROKEN: {name} failed. See {folder}")
+    limit = time.time() + 40
+    for last in (False, True):  # the last blow may have fallen just as someone said goodbye. So everyone logs on once more, like the next morning
+        for name in names:
+            try:
+                code = running[name].wait(max(1, limit - time.time()))
+            except subprocess.TimeoutExpired:
+                sys.exit(f"BROKEN: {name} is still waiting for an answer it should have had. See {folder}")
+            if code != 0:
+                sys.exit(f"BROKEN: {name} failed. See {folder}")
+            if not last:
+                start(name)
     running["exchange"].terminate()
     running["exchange"].wait(10)
 
