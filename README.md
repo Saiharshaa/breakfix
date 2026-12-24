@@ -19,7 +19,7 @@ Afterwards, every client's own record of the day has to match the exchange's, to
 
 | | |
 |---|---|
-| **4 million random storms** | 1.17 billion orders, 27 million disasters, 2.5 million recoveries from a journal. Everyone's books agreed. The first 40,000 take 11 seconds on a laptop. |
+| **27 million random storms** | 7.9 billion orders, 184 million disasters, 16.8 million recoveries from a journal. Everyone's books agreed. The first 40,000 take 11 seconds on a laptop. |
 | **25 of 25 planted bugs** | Found by the simulator. The official FIX session tests, which don't cover crashes, find 12. |
 | **60 `kill -9`s in 10 seconds** | The real programs on real sockets. 6,000 orders later, nothing was lost and nothing happened twice. |
 | **292 ns for a message** | With its answers and its journal entry, at the median on one core. No memory is allocated. |
@@ -135,7 +135,7 @@ And once more, after 3,955,924 clean ones:
   with its old number. Closing a TCP connection doesn't take back what was already sent. The exchange refused it the way
   FIX says, with "MsgSeqNum too low". The simulator had a rule that two healthy sides never say that to each other. The
   rule was wrong: the message was old, but nobody had forgotten anything. Now it only counts on the connection that the
-  trader is using.
+  trader is using. The 23 million storms after it found nothing.
 
 A fourth only showed up in a browser:
 
